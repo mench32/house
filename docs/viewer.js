@@ -3,13 +3,15 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const EYE = 1.6;          // высота глаз, м
 const SPEED = 1.8;        // скорость ходьбы, м/с (Shift — ×2)
 const RADIUS = 0.25;      // «толщина» человека для столкновений, м
 
 // Порядок и подписи групп (коллекции Blender)
-const GROUP_ORDER = ['Стены', 'Пол', 'Потолок', 'Ограждения', 'Рамы', 'Полотна', 'Стёкла', 'Шкафы', 'Кухня'];
+const GROUP_ORDER = ['Стены', 'Пол', 'Потолок', 'Ограждения', 'Рамы', 'Полотна', 'Стёкла', 'Шкафы', 'Кухня', 'Мебель', 'Техника'];
 
 const hint = document.getElementById('hint');
 const cross = document.getElementById('cross');
@@ -58,7 +60,7 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
     const g = u.group || 'Прочее';
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(o);
-    if (u.kind === 'wall' || u.kind === 'railing_glass' || (u.kind || '').startsWith('builtin')) colliders.push(o);
+    if (u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) colliders.push(o);
     o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass'; o.receiveShadow = true;
     if (u.kind === 'railing_glass' && o.material) { o.material.transparent = true; o.material.depthWrite = false; o.renderOrder = 2; }
     if (u.kind === 'glass') glassPanes.push(o);
@@ -77,6 +79,7 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
     const l = new THREE.PointLight(0xfff1e0, 3.5, 7, 1.6); l.position.set(c.x, 2.6, c.z); indoor.add(l);
   }
   buildDaylight();
+  // зеркала — простая серая глянцевая поверхность из материала (живое отражение отключено: не везде работает)
   buildUI();
   // параметры адреса: ?mode=orbit|top|walk&room=WC1
   const qs = new URLSearchParams(location.search);
@@ -84,9 +87,45 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
   setLight(qs.get('light') === 'windows' ? 'windows' : 'lamps');
   const rq = qs.get('room'); const r = rq && rooms.find((x) => x.id === rq);
   if (r) goToRoom(r);
+  if (qs.has('debug')) setInterval(() => {                 // ?debug — координаты камеры и «свободно ли»
+    const p = camera.position;
+    hint.textContent = `x ${p.x.toFixed(2)}  z ${p.z.toFixed(2)}  ` + (isFree(p.x, p.z, p.y - EYE, 0) ? 'свободно' : 'ВНУТРИ ПРЕДМЕТА') + (isFree(p.x, p.z, p.y - EYE, CLEAR) ? '' : ' · ближе 40 см к препятствию');
+  }, 300);
   const cam = qs.get('cam');
   if (cam) { const v = cam.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); }
 }, undefined, (err) => { hint.textContent = 'Не удалось загрузить apt205.glb — откройте через ./view.sh'; console.error(err); });
+
+// ── зеркала: материал M_mirror → настоящее отражение (Reflector) на наружной грани ──
+let mirrorEnv = null;                                      // окружение для зеркал (работает в любом браузере)
+function buildMirrors(root) {
+  if (!mirrorEnv) mirrorEnv = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.02).texture;
+  const mirrors = [];
+  root.traverse((o) => { if (o.isMesh && o.material && /mirror/i.test(o.material.name || '')) mirrors.push(o); });
+  for (const m of mirrors) {
+    const b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    // центр предмета, к которому относится зеркало (все части с тем же id) → куда «наружу»
+    const id = dataOf(m).id, own = new THREE.Box3();
+    root.traverse((o) => { if (o.isMesh && o !== m && dataOf(o).id === id) own.expandByObject(o); });
+    const oc = own.isEmpty() ? center : own.getCenter(new THREE.Vector3());
+    const ax = s.x <= s.y && s.x <= s.z ? 'x' : (s.z <= s.y ? 'z' : 'y');
+    const sign = Math.sign(c[ax] - oc[ax]) || 1;
+    const w = ax === 'x' ? s.z : s.x, h = ax === 'y' ? s.z : s.y;
+    const px = Math.min(window.devicePixelRatio, 2);
+    if (new URLSearchParams(location.search).has("noreflector")) continue;   // проверка запасного варианта
+    const ref = new Reflector(new THREE.PlaneGeometry(w, h), {
+      textureWidth: Math.round(1024 * px * w / Math.max(w, h)), textureHeight: Math.round(1024 * px * h / Math.max(w, h)),
+      color: 0xa9b6be, clipBias: 0.003 });          // холодный серо-голубой оттенок стекла
+    ref.position.copy(c); ref.position[ax] += sign * (s[ax] / 2 + 0.0005);
+    if (ax === 'x') ref.rotation.y = sign * Math.PI / 2;
+    else if (ax === 'z') ref.rotation.y = sign > 0 ? 0 : Math.PI;
+    else ref.rotation.x = -sign * Math.PI / 2;
+    ref.userData = { ...dataOf(m) };
+    // сама панель тоже зеркальная (запасной вариант, если живое отражение не поддерживается браузером)
+    m.material = new THREE.MeshStandardMaterial({ color: 0xc3ccd2, metalness: 0.15, roughness: 0.12, envMap: mirrorEnv, envMapIntensity: 1.2 });
+    scene.add(ref);                                          // мировые координаты; галочка слоя скрывает через groups
+    const g = groups.get(dataOf(m).group || 'Прочее'); if (g) g.push(ref);
+  }
+}
 
 // ── дневной свет: по прожектору с тенями снаружи каждого стекла, светит внутрь ──
 function buildDaylight() {
@@ -176,18 +215,51 @@ function setMode(m) {
   hint.textContent = 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать';
 }
 
-// встать в угол комнаты (в 30 см от стен) и смотреть в противоположный угол — видно всю комнату
+// встать у края комнаты в свободном месте (не в мебели, ≥ CLEAR от стен и предметов) и смотреть через комнату
+const CLEAR = 0.4;
+// препятствия делим на «предметы» (мебель, шкафы, кухня — прямоугольные, проверяем по габаритам)
+// и «стены» (бывают Г-образными — габарит накрыл бы комнату, поэтому проверяем лучами)
+let colliderBoxes = null;
+const isWallLike = (o) => { const k = dataOf(o).kind; return k === 'wall' || k === 'railing_glass'; };
+function obstacleBoxes() {
+  if (!colliderBoxes) colliderBoxes = colliders.map((o) => isWallLike(o) ? null : new THREE.Box3().setFromObject(o));
+  return colliderBoxes;
+}
+const DIRS8 = [...Array(8).keys()].map((i) => new THREE.Vector3(Math.cos(i * Math.PI / 4), 0, Math.sin(i * Math.PI / 4)));
+const walls = () => colliders.filter(isWallLike);
+const probe = new THREE.Raycaster();
+function isFree(x, z, footY, clear) {
+  for (const b of obstacleBoxes()) {
+    if (!b || b.max.y < footY + 0.05 || b.min.y > footY + EYE) continue;   // ниже пола / выше головы (верхние шкафы)
+    if (x > b.min.x - clear && x < b.max.x + clear && z > b.min.z - clear && z < b.max.z + clear) return false;
+  }
+  if (clear > 0) {
+    const ws = walls();
+    for (const d of DIRS8) {
+      probe.set(new THREE.Vector3(x, footY + 0.5, z), d); probe.far = clear;
+      if (probe.intersectObjects(ws, false).length) return false;
+    }
+  }
+  return true;
+}
 function placeIn(r) {
-  const b = r.box, inset = 0.3, y = b.min.y + EYE;
-  const corners = [[b.min.x + inset, b.min.z + inset], [b.max.x - inset, b.min.z + inset],
-                   [b.min.x + inset, b.max.z - inset], [b.max.x - inset, b.max.z - inset]];
-  corners.sort((p, q) => Math.hypot(p[0] - center.x, p[1] - center.z) - Math.hypot(q[0] - center.x, q[1] - center.z));
+  const b = r.box, y = b.min.y + EYE;
   const down = new THREE.Raycaster();
   const onFloor = (x, z) => { down.set(new THREE.Vector3(x, y + 1, z), new THREE.Vector3(0, -1, 0)); return down.intersectObject(r.mesh, false).length > 0; };
-  let [x, z] = corners.find(([cx, cz]) => onFloor(cx, cz)) || [(b.min.x + b.max.x) / 2, (b.min.z + b.max.z) / 2];
-  const tx = b.min.x + b.max.x - x, tz = b.min.z + b.max.z - z;
+  const c = r.box.getCenter(new THREE.Vector3());
+  // перебираем сетку точек 20 см; из свободных берём самую далёкую от центра комнаты (у края → видно всю комнату)
+  let best = null, bestD = -1;
+  for (let x = b.min.x + 0.1; x < b.max.x; x += 0.2)
+    for (let z = b.min.z + 0.1; z < b.max.z; z += 0.2) {
+      // пол этой комнаты на CLEAR во все стороны (не в дверном проёме) и нет препятствий ближе CLEAR
+      if (!onFloor(x, z) || !onFloor(x + CLEAR, z) || !onFloor(x - CLEAR, z) || !onFloor(x, z + CLEAR) || !onFloor(x, z - CLEAR)) continue;
+      if (!isFree(x, z, b.min.y, CLEAR)) continue;
+      const d = Math.hypot(x - c.x, z - c.z);
+      if (d > bestD) { bestD = d; best = [x, z]; }
+    }
+  const [x, z] = best || [c.x, c.z];
   camera.position.set(x, y, z);
-  camera.lookAt(tx, y - 0.25, tz);
+  camera.lookAt(2 * c.x - x, y - 0.25, 2 * c.z - z);
 }
 
 function goToRoom(r) {
@@ -215,10 +287,16 @@ addEventListener('keyup', (e) => { keys[e.code] = false; });
 const ray = new THREE.Raycaster();
 
 function blocked(from, dir, dist) {
+  const foot = from.y - EYE;
   for (const h of [0.3, 1.0, 1.5]) {           // проверяем на трёх высотах (пороги, подоконники)
-    ray.set(new THREE.Vector3(from.x, from.y - EYE + h, from.z), dir);
+    ray.set(new THREE.Vector3(from.x, foot + h, from.z), dir);
     ray.far = dist + RADIUS;
-    if (ray.intersectObjects(colliders, false).length) return true;
+    for (const hit of ray.intersectObjects(colliders, false)) {
+      // если стоим внутри этого предмета (застряли) — он не держит, можно выйти
+      const bb = obstacleBoxes()[colliders.indexOf(hit.object)];   // у стен bb = null → держат всегда
+      if (bb && from.x > bb.min.x && from.x < bb.max.x && from.z > bb.min.z && from.z < bb.max.z) continue;
+      return true;
+    }
   }
   return false;
 }

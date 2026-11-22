@@ -8,6 +8,7 @@
 #   texture_size_mm — какой размер в реальности покрывает картинка [ширина, высота]
 #   tile_mm    — размер одной плитки [длина, высота] (справочно, src отдельно)
 #   roughness  — 0 глянец … 1 матовый
+#   metallic   — 0 … 1 (зеркало / металл)
 #   alpha      — прозрачность (стекло)
 #
 # assign: что → материал. Более конкретный ключ важнее общего.
@@ -17,6 +18,7 @@
 #   openings.frame, openings.<id>.frame, openings.glass, openings.<id>.glass,
 #   openings.leaf, openings.<id>.leaf (полотна дверей), floor.threshold (пол в дверных проёмах), railing
 #   builtin.body / builtin.front / builtin.<id>.body / builtin.<id>.front (встроенная мебель)
+#   мебель (40_furniture.yaml): материал задаётся прямо в части (material: <id>)
 # ─────────────────────────────────────────────────────────────
 
 materials:
@@ -45,6 +47,17 @@ materials:
     texture_size_mm: [600, 430]            # по глубине — ровно столешница (фото от стены до края)
     roughness: 0.3
     src: {texture: user_photo}
+  furn_grey:   {color: "#8E8F8C", roughness: 0.6, src: assumed}       # IKEA BRIMNES «серый» — условно
+  mattress:    {color: "#EEEDEA", roughness: 0.9, src: assumed}
+  sofa_fabric:                                                       # IKEA GUNNARED тёмно-серый (текстура сгенерирована)
+    color: "#515356"
+    texture: textures/gunnared_dark_grey.png   # scripts/13_fabric_texture.py
+    texture_size_mm: [200, 200]
+    roughness: 0.95
+    src: {color: user, texture: generated}
+  mirror:      {color: "#B4BDC3", metallic: 0.0, roughness: 0.1, src: user}    # зеркало — условно: светло-серая глянцевая поверхность
+  appliance_steel:  {color: "#3C3E41", roughness: 0.35, src: bosch}   # антрацитовая сталь (Bosch KGN49OCAF)
+  appliance_handle: {color: "#2B2C2E", roughness: 0.4, src: assumed}
   wardrobe_grey:  {color: "#B0A8A2", roughness: 0.6, src: photo}       # встроенные шкафы: однотонный тёплый серый, матовый (photos/wardrobe_surface.png)
   glass:       {color: "#BFD9E6", alpha: 0.3, roughness: 0.05, src: assumed}
   assumed_highlight: {color: "#FF8C1A"}    # подсветка допущений (служебный)

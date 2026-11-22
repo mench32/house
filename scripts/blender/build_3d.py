@@ -19,10 +19,11 @@ RENDER_DIR = pathlib.Path(argv[2]) if len(argv) > 2 else None
 G = json.loads(GEO.read_text())
 S = 0.001  # mm → m
 
-LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("builtin", "3 Встроенное"), ("furniture", "4 Мебель")]
+LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("builtin", "3 Встроенное"), ("furniture", "4 Мебель"),
+               ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "14"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "16"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -127,6 +128,7 @@ def _material(name, spec, variant=None):
     rgba = hex_rgba(spec.get("color", "#CCCCCC"), spec.get("alpha", 1.0))
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = spec.get("roughness", 0.6)
+    bsdf.inputs["Metallic"].default_value = spec.get("metallic", 0.0)
     if rgba[3] < 1:
         bsdf.inputs["Alpha"].default_value = rgba[3]
         try: m.surface_render_method = "BLENDED"
@@ -213,6 +215,10 @@ def apply_materials(mats, assign, highlight=False):
         elif kind == "builtin_body":  keys, var = [f"builtin.{ob['id']}.body", "builtin.body"], None
         elif kind == "builtin_front": keys, var = [f"builtin.{ob['id']}.front", "builtin.front"], None
         elif kind == "railing_glass": keys, var = [f"railing.{ob['id']}.glass", "railing.glass", "openings.glass"], None
+        elif kind == "furniture":
+            m = mats.get(ob.get("material"))
+            if m: ob.data.materials.clear(); ob.data.materials.append(m)
+            continue
         elif kind == "builtin_top":   keys, var = [f"builtin.{ob['id']}.top", "builtin.top"], None
         elif kind == "threshold": keys, var = [f"floor.threshold.{ob['id']}", "floor.threshold", "floor.*"], None
         else: continue
@@ -405,7 +411,17 @@ def build_builtin(root, data):
             _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1, coll, {"kind": "builtin_front", **base})
 
 
-BUILDERS = {"shell": build_shell, "openings": build_openings, "builtin": build_builtin}   # furniture: next stage
+def build_furniture(root, data, group="Мебель"):
+    coll = get_coll(group, root)
+    for f in data:
+        for k, part in enumerate(f.get("parts", [])):
+            prism(f"{f['id']}_{part.get('name', k + 1)}", _rect(*part["rect"]), [], part["z0"], part["z1"], coll,
+                  {"kind": "furniture", "id": f["id"], "part": part.get("name", ""), "material": part.get("material", ""),
+                   "desc": f.get("desc", "")})
+
+
+BUILDERS = {"shell": build_shell, "openings": build_openings, "builtin": build_builtin, "furniture": build_furniture,
+            "appliances": lambda root, data: build_furniture(root, data, "Техника")}
 
 
 # ───────────────────────── scene setup ─────────────────────────

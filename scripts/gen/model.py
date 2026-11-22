@@ -47,6 +47,7 @@ class Room:
 class Model:
     project: dict; walls: dict; openings: dict; rooms: dict; blocks: list
     finish: dict; builtin: list; furniture: list
+    appliances: list = field(default_factory=list)
     layer_files: dict = field(default_factory=dict)
 
 
@@ -71,6 +72,7 @@ def load_model() -> Model:
     bi, p3 = _load("30_builtin.yaml")
     fu, p4 = _load("40_furniture.yaml")
     fin, p5 = _load("50_finish.yaml")
+    ap, p6 = _load("45_appliances.yaml") if (MODEL_DIR / "45_appliances.yaml").exists() else ({}, None)
     errors = []
 
     walls = {}
@@ -156,12 +158,24 @@ def load_model() -> Model:
         if hit > 100:
             errors.append(f"встроенное {bid}: пересекается со стеной на {hit / 1e6:.3f} м²")
 
+    wall_union = unary_union([w.poly for w in walls.values()])
+    for f in (fu.get("furniture", []) or []) + (ap.get("appliances", []) or []):
+        fid = f.get("id")
+        for part in f.get("parts", []):
+            r = part.get("rect")
+            if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
+                errors.append(f"мебель {fid}/{part.get('name')}: rect должен быть [x0, y0, x1, y1]"); continue
+            if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(box(*r)):
+                errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
+            if box(*r).intersection(wall_union).area > 100:
+                errors.append(f"мебель {fid}/{part.get('name')}: пересекается со стеной")
+
     if errors:
         raise ModelError("Ошибки в данных модели:\n  - " + "\n  - ".join(errors))
 
     return Model(proj, walls, openings, rooms, shell.get("blocks", []), fin,
-                 bi.get("builtin", []), fu.get("furniture", []),
-                 {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5})
+                 bi.get("builtin", []), fu.get("furniture", []), ap.get("appliances", []) or [],
+                 {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5, "appliances": p6})
 
 
 def walls_by_type(m: Model, cut=True):

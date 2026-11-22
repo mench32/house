@@ -18,6 +18,8 @@ LAYERS = {  # name: (ACI colour, linetype, lineweight 1/100 mm, description)
     "A-OPEN":       (3, "DASHED", 13, "Контуры проёмов"),
     "A-RAIL":       (40, "CONTINUOUS", 25, "Ограждения балконов"),
     "A-FURN-BUILT": (32, "CONTINUOUS", 25, "Встроенная мебель (шкафы, кухня)"),
+    "A-FURN":       (34, "CONTINUOUS", 18, "Мебель (отдельностоящая)"),
+    "A-EQPM":       (150, "CONTINUOUS", 18, "Бытовая техника"),
     "A-AREA":       (3, "CONTINUOUS", 13, "Контуры помещений"),
     "A-AREA-IDEN":  (7, "CONTINUOUS", 18, "Названия и площади"),
     "S-GRID":       (1, "DASHDOT", 13, "Оси"),
@@ -116,6 +118,13 @@ def export_dxf(m: Model, path: pathlib.Path, with_scan=False):
         att = {"layer": "A-FURN-BUILT", **({"linetype": "DASHED", "ltscale": 10} if upper else {})}
         msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs=att)
         if not upper: msp.add_line((x0, y1), (x1, y0), dxfattribs={"layer": "A-FURN-BUILT"})
+
+    # free-standing furniture: outline of every part
+    for items, layer in ((m.furniture, "A-FURN"), (m.appliances, "A-EQPM")):
+        for f in items:
+            for part in f.get("parts", []):
+                x0, y0, x1, y1 = part["rect"]
+                msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": layer})
 
     # rooms
     for r in m.rooms.values():

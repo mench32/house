@@ -73,6 +73,7 @@ def export_geometry(m: Model, path: pathlib.Path):
             z1 = floor + rc if b.get("height", "ceiling") == "ceiling" else z0 + b["height"]
         builtin.append({**b, "z0": z0, "z1": z1, "assumed": b.get("assumed", [])})
     layers = {"shell": shell, "openings": openings, "builtin": builtin, "furniture": m.furniture,
+              "appliances": m.appliances,
               "finish": m.finish}
     out = {"units": "mm", "up": "Z", "origin": "grid 1A x A",
            "layer_hash": {k: _hash(v) for k, v in layers.items()}, **layers}
