@@ -1,0 +1,17 @@
+#!/bin/sh
+# Полная пересборка: YAML (data/model) → DXF + geometry.json → Blender (build/apt205.blend) + рендеры
+#                    → 3D для браузера (build/web: apt205.glb + просмотрщик)
+# Пересобираются только изменённые слои 3D (и те, что выше).
+set -e
+cd "$(dirname "$0")"
+.venv/bin/python -I scripts/build.py build
+blender --background --python scripts/blender/build_3d.py -- build/geometry.json build/apt205.blend build/renders 2>&1 \
+  | grep -E "REBUILT|OBJECTS|RENDERS|Error|Traceback" || true
+mkdir -p build/web
+cp scripts/web/index.html scripts/web/viewer.js build/web/
+blender --background build/apt205.blend --python scripts/blender/export_web.py -- build/web/apt205.glb 2>&1 \
+  | grep -E "WEB EXPORT|Error|Traceback" || true
+# страница для GitHub Pages (папка docs/ в репозитории)
+mkdir -p docs
+cp build/web/index.html build/web/viewer.js build/web/apt205.glb docs/
+touch docs/.nojekyll

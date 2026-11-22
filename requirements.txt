@@ -1,0 +1,7 @@
+pymupdf
+opencv-python-headless
+ezdxf
+numpy
+shapely
+matplotlib
+pyyaml
