@@ -55,7 +55,7 @@ materials:
     texture_size_mm: [200, 200]
     roughness: 0.95
     src: {color: user, texture: generated}
-  mirror:      {color: "#B4BDC3", metallic: 0.0, roughness: 0.1, src: user}    # зеркало — условно: светло-серая глянцевая поверхность
+  mirror:      {color: "#E6EAEC", metallic: 1.0, roughness: 0.02, src: user}   # зеркало (в браузере — живое отражение, подложка серая)
   appliance_steel:  {color: "#3C3E41", roughness: 0.35, src: bosch}   # антрацитовая сталь (Bosch KGN49OCAF)
   appliance_handle: {color: "#2B2C2E", roughness: 0.4, src: assumed}
   wardrobe_grey:  {color: "#B0A8A2", roughness: 0.6, src: photo}       # встроенные шкафы: однотонный тёплый серый, матовый (photos/wardrobe_surface.png)

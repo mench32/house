@@ -79,7 +79,7 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
     const l = new THREE.PointLight(0xfff1e0, 3.5, 7, 1.6); l.position.set(c.x, 2.6, c.z); indoor.add(l);
   }
   buildDaylight();
-  // зеркала — простая серая глянцевая поверхность из материала (живое отражение отключено: не везде работает)
+  buildMirrors(root);                                      // живое отражение + серая глянцевая подложка
   buildUI();
   // параметры адреса: ?mode=orbit|top|walk&room=WC1
   const qs = new URLSearchParams(location.search);
