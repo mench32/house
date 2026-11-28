@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Квартира 205 — 3D</title>
 <style>
   :root { --bg: #e9ecf1; --panel: rgba(255,255,255,.94); --text: #1f2328; --muted: #6a737d; --accent: #2f6feb; }
@@ -27,10 +27,22 @@
   #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
            background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.4); display: none; pointer-events: none; }
   #toggle { display: none; }
+  /* сенсорное управление в режиме «Ходить»: джойстик слева внизу, взгляд — пальцем по экрану */
+  #joy { position: absolute; left: calc(24px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom));
+         width: 132px; height: 132px; border-radius: 50%; background: rgba(31,35,40,.28); border: 2px solid rgba(255,255,255,.55);
+         display: none; touch-action: none; -webkit-user-select: none; user-select: none; }
+  #joy .knob { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; margin: -29px 0 0 -29px; border-radius: 50%;
+         background: rgba(255,255,255,.85); box-shadow: 0 2px 8px rgba(0,0,0,.3); pointer-events: none; }
+  body.touch-walk #joy { display: block; }
+  canvas { touch-action: none; }
   @media (max-width: 640px) {
     #ui { width: auto; right: 12px; max-height: 45%; }
-    #toggle { display: block; position: absolute; top: 12px; right: 12px; }
+    #toggle { display: block; position: absolute; top: 12px; right: 12px; width: 40px; height: 40px; font-size: 20px;
+              border: 0; border-radius: 10px; background: var(--panel); box-shadow: 0 2px 10px rgba(0,0,0,.15); }
     #ui.hidden { display: none; }
+    #hint { white-space: normal; text-align: center; width: max-content; max-width: calc(100% - 40px); }
+    body.touch-walk #hint { left: calc(170px + env(safe-area-inset-left)); right: 12px; transform: none; width: auto; max-width: none; }
+    #ui:not(.hidden) ~ #hint { display: none; }
   }
 </style>
 <script type="importmap">
@@ -62,6 +74,7 @@
 </div>
 <button id="toggle">☰</button>
 <div id="cross"></div>
+<div id="joy"><div class="knob"></div></div>
 <div id="hint">Загрузка модели…</div>
 <script type="module" src="viewer.js"></script>
 </body>

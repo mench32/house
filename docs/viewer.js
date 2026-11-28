@@ -14,6 +14,9 @@ const RADIUS = 0.25;      // «толщина» человека для стол
 const GROUP_ORDER = ['Стены', 'Пол', 'Плинтус', 'Потолок', 'Ограждения', 'Рамы', 'Полотна', 'Стёкла', 'Шкафы', 'Кухня', 'Мебель', 'Техника'];
 
 const hint = document.getElementById('hint');
+// сенсорный экран (телефон / планшет): pointer lock нет → джойстик + взгляд пальцем
+const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches;
+const LOOK_SENS = 0.0045;  // поворот взгляда, рад на пиксель движения пальца
 const cross = document.getElementById('cross');
 
 // ── сцена ───────────────────────────────────────────────
@@ -30,6 +33,7 @@ document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ecf1);
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 300);
+window.apt205 = { camera };                                // для отладки из консоли браузера
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0xf2eee8, 1.3); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff8ee, 0.9); sun.position.set(-8, 14, 10); scene.add(sun);
@@ -202,21 +206,26 @@ function setMode(m) {
   indoor.visible = m === 'walk' && lightMode === 'lamps'; updateHemi();
   cross.style.display = 'none';
   frame();
+  document.body.classList.toggle('touch-walk', TOUCH && m === 'walk');
   if (m === 'walk') {
     orbit.enabled = false;
     const r = rooms.find((x) => x.name.startsWith('Гостиная')) || rooms[0];
     if (!walk.isLocked) placeIn(r);
-    hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — быстрее · Esc — выйти';
+    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · веди пальцем по экрану — смотреть'; }
+    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — быстрее · Esc — выйти';
     return;
   }
+  joyReset();
   if (walk.isLocked) walk.unlock();
   orbit.enabled = true;
   orbit.target.copy(center);
   if (m === 'top') camera.position.set(center.x, center.y + size * 1.15, center.z + 0.001);
   else camera.position.set(center.x - size * 0.55, center.y + size * 0.75, center.z + size * 0.7);
   camera.lookAt(center); orbit.update();
-  hint.textContent = 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать';
+  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать'
+                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать';
 }
+function hidePanelOnPhone() { if (innerWidth <= 640) document.getElementById('ui').classList.add('hidden'); }
 
 // встать у края комнаты в свободном месте (не в мебели, ≥ CLEAR от стен и предметов) и смотреть через комнату
 const CLEAR = 0.4;
@@ -268,6 +277,7 @@ function placeIn(r) {
 function goToRoom(r) {
   if (mode !== 'walk') setMode('walk');
   placeIn(r);
+  if (TOUCH) hidePanelOnPhone();
 }
 
 document.getElementById('m-orbit').onclick = () => setMode('orbit');
@@ -279,7 +289,7 @@ const exp = document.getElementById('exposure');                     // полз
 try { const v = localStorage.getItem('apt205.exposure2'); if (v) exp.value = v; } catch (e) {}
 const applyExposure = () => { renderer.toneMappingExposure = +exp.value; try { localStorage.setItem('apt205.exposure2', exp.value); } catch (e) {} };
 exp.addEventListener('input', applyExposure); applyExposure();
-renderer.domElement.addEventListener('click', () => { if (mode === 'walk' && !walk.isLocked) walk.lock(); });
+renderer.domElement.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && !walk.isLocked) walk.lock(); });
 walk.addEventListener('lock', () => { cross.style.display = 'block'; });
 walk.addEventListener('unlock', () => { cross.style.display = 'none'; });
 
@@ -304,13 +314,45 @@ function blocked(from, dir, dist) {
   return false;
 }
 
+// ── сенсорное управление: джойстик (идти) + палец по экрану (смотреть) ──
+const joyEl = document.getElementById('joy'), knob = joyEl.querySelector('.knob');
+const joy = { id: null, f: 0, s: 0 };
+function joyReset() { joy.id = null; joy.f = joy.s = 0; knob.style.transform = ''; }
+function joyMove(e) {
+  const r = joyEl.getBoundingClientRect(), R = r.width / 2;
+  let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+  const k = Math.hypot(dx, dy); if (k > R) { dx *= R / k; dy *= R / k; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joy.s = dx / R; joy.f = -dy / R;
+  if (Math.hypot(joy.s, joy.f) < 0.12) joy.s = joy.f = 0;                 // мёртвая зона
+}
+joyEl.addEventListener('pointerdown', (e) => { joy.id = e.pointerId; joyEl.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
+joyEl.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) joyMove(e); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) joyEl.addEventListener(ev, (e) => { if (e.pointerId === joy.id) joyReset(); });
+
+const look = { id: null, x: 0, y: 0 };
+const eul = new THREE.Euler(0, 0, 0, 'YXZ');
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (mode !== 'walk' || walk.isLocked || e.pointerType === 'mouse' || look.id !== null) return;
+  look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY;
+});
+addEventListener('pointermove', (e) => {
+  if (e.pointerId !== look.id) return;
+  const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY;
+  eul.setFromQuaternion(camera.quaternion);
+  eul.y -= dx * LOOK_SENS; eul.x = Math.max(-1.5, Math.min(1.5, eul.x - dy * LOOK_SENS));
+  camera.quaternion.setFromEuler(eul);
+});
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId === look.id) look.id = null; });
+
 function stepWalk(dt) {
-  const f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-  const s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
+  const f = Math.max(-1, Math.min(1, (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.f));
+  const s = Math.max(-1, Math.min(1, (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.s));
   if (!f && !s) return;
   const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
   const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
-  const move = fwd.multiplyScalar(f).add(right.multiplyScalar(s)).normalize();
+  const mag = Math.min(1, Math.hypot(f, s));                              // джойстик — плавная скорость
+  const move = fwd.multiplyScalar(f).add(right.multiplyScalar(s)).normalize().multiplyScalar(mag);
   const dist = SPEED * (keys.ShiftLeft || keys.ShiftRight ? 2 : 1) * dt;
   for (const axis of [new THREE.Vector3(move.x, 0, 0), new THREE.Vector3(0, 0, move.z)]) {   // скольжение вдоль стен
     const len = axis.length(); if (len < 1e-4) continue;
@@ -323,7 +365,7 @@ function stepWalk(dt) {
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (mode === 'walk' && walk.isLocked) stepWalk(dt);
+  if (mode === 'walk' && (walk.isLocked || TOUCH)) stepWalk(dt);
   if (orbit.enabled) orbit.update();
   renderer.render(scene, camera);
 });
