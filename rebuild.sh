@@ -14,4 +14,7 @@ blender --background build/apt205.blend --python scripts/blender/export_web.py -
 # страница для GitHub Pages (папка docs/ в репозитории)
 mkdir -p docs
 cp build/web/index.html build/web/viewer.js build/web/apt205.glb docs/
+# метка версии у скрипта: телефон/браузер не возьмёт старый viewer.js из кэша (GitHub Pages кэширует на 10 мин)
+V=$(date +%Y%m%d%H%M%S)
+sed -i '' "s|src=\"viewer.js[^\"]*\"|src=\"viewer.js?v=$V\"|" docs/index.html
 touch docs/.nojekyll
