@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "16"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "21"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -220,6 +220,14 @@ def apply_materials(mats, assign, highlight=False):
             if m: ob.data.materials.clear(); ob.data.materials.append(m)
             continue
         elif kind == "builtin_top":   keys, var = [f"builtin.{ob['id']}.top", "builtin.top"], None
+        elif kind == "builtin_panel": keys, var = [f"builtin.{ob['id']}.panel", "builtin.panel"], None
+        elif kind == "skirting":                  # vertical faces: skirting (tile); top face: skirting.top (wall white)
+            side = mats.get(resolve(assign, [f"skirting.{ob['room']}", "skirting"]), "floor")
+            top = mats.get(resolve(assign, [f"skirting.{ob['room']}.top", "skirting.top"]), "floor") or side
+            ob.data.materials.clear()
+            for m in (side, top): ob.data.materials.append(m)
+            for poly in ob.data.polygons: poly.material_index = 1 if poly.normal.z > 0.5 else 0
+            continue
         elif kind == "threshold": keys, var = [f"floor.threshold.{ob['id']}", "floor.threshold", "floor.*"], None
         else: continue
         mid = resolve(assign, keys)
@@ -307,17 +315,22 @@ def build_openings(root, data):
         is_door = o["template"] != "window"
         # frame: windows/glazed doors — slim profile in the wall centre; solid doors — jamb lining over the full wall depth
         v = fd / 2 if (o["glass"] or not is_door) else t / 2 + 10
+        vc = 0                                        # frame centre across the wall (left normal +)
+        rv = o.get("reveal")
+        if rv and (o["glass"] or not is_door):        # frame set back rv.depth from the wall face on rv.side
+            vc = (1 if rv["side"] == "left" else -1) * (t / 2 - rv["depth"] - fd / 2)
+        va_, vb_ = vc - v, vc + v
         pr = {"kind": "frame", **base}
-        obox(f"Рама_{o['id']}_L", o, 0, fw, -v, v, z0, z1, cf, pr)
-        obox(f"Рама_{o['id']}_R", o, w - fw, w, -v, v, z0, z1, cf, pr)
-        obox(f"Рама_{o['id']}_T", o, fw, w - fw, -v, v, z1 - fw, z1, cf, pr)
+        obox(f"Рама_{o['id']}_L", o, 0, fw, va_, vb_, z0, z1, cf, pr)
+        obox(f"Рама_{o['id']}_R", o, w - fw, w, va_, vb_, z0, z1, cf, pr)
+        obox(f"Рама_{o['id']}_T", o, fw, w - fw, va_, vb_, z1 - fw, z1, cf, pr)
         if not is_door:
-            obox(f"Рама_{o['id']}_B", o, fw, w - fw, -v, v, z0, z0 + fw, cf, pr)
+            obox(f"Рама_{o['id']}_B", o, fw, w - fw, va_, vb_, z0, z0 + fw, cf, pr)
         if o["template"] == "door_sliding" and o["glass"]:     # mullion where two glass panels meet
-            obox(f"Рама_{o['id']}_M", o, w / 2 - fw / 2, w / 2 + fw / 2, -v, v, z0, z1 - fw, cf, pr)
+            obox(f"Рама_{o['id']}_M", o, w / 2 - fw / 2, w / 2 + fw / 2, va_, vb_, z0, z1 - fw, cf, pr)
         if o["glass"]:
             gz0 = z0 + (fw if not is_door else 0)
-            obox(f"Стекло_{o['id']}", o, fw, w - fw, -5, 5, gz0, z1 - fw, cg, {"kind": "glass", **base})
+            obox(f"Стекло_{o['id']}", o, fw, w - fw, vc - 5, vc + 5, gz0, z1 - fw, cg, {"kind": "glass", **base})
         lp = {"kind": "leaf", **base}
         # swing door leaf: open 90° to the swing side (as drawn on the plan) or closed in the wall plane
         if o["template"] in ("door", "door_entrance") and not o["glass"] and o.get("leaf", "open") != "none":
@@ -385,9 +398,16 @@ def build_builtin(root, data):
     T = 18                                            # front / panel thickness, mm
     for b in data:
         coll = get_coll(b.get("group", "Шкафы"), root)
-        r = tuple(b["rect"]); z0, z1 = b["z0"], b["z1"]; f = b["front"]; t = b.get("type", "cabinet")
         base = {"id": b["id"], "desc": b.get("desc", ""), "src": b.get("src", ""), "assumed": ",".join(b.get("assumed", []))}
-        if t == "slab":
+        if b.get("type") == "skirting":               # strip along room walls: polygons from geometry.json
+            for k, p in enumerate(b["polygons"]):
+                prism(f"Плинтус_{b['room']}_{k + 1}", p["outer"], p["holes"], b["z0"], b["z1"], coll,
+                      {"kind": "skirting", "room": b["room"], **base})
+            continue
+        r = tuple(b["rect"]); z0, z1 = b["z0"], b["z1"]; f = b["front"]; t = b.get("type", "cabinet")
+        if t == "panel":                              # thin wall panel (backsplash): world UVs, image X along the wall
+            prism(f"Панель_{b['id']}", _rect(*r), [], z0, z1, coll, {"kind": "builtin_panel", **base})
+        elif t == "slab":
             ob = prism(f"Столешница_{b['id']}", _rect(*r), [], z0, z1, coll, {"kind": "builtin_top", **base})
             _slab_uv(ob, r, f)
         elif t == "niche":
@@ -411,11 +431,34 @@ def build_builtin(root, data):
             _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1, coll, {"kind": "builtin_front", **base})
 
 
+def rounded_box(name, rect, z0, z1, rnd, coll, props=None):
+    """Box with rounded edges. rnd = {r: radius mm, wall: east|west|north|south|none, segments: n}:
+    edges lying entirely in the face against the wall stay sharp, all other edges get a circular bevel."""
+    x0, y0, x1, y1 = rect
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    for v in bm.verts:
+        v.co = Vector(((x0 if v.co.x < 0 else x1) * S, (y0 if v.co.y < 0 else y1) * S, (z0 if v.co.z < 0 else z1) * S))
+    wall = rnd.get("wall", "none")
+    on_wall = {"east": lambda v: abs(v.co.x - x1 * S) < 1e-6, "west": lambda v: abs(v.co.x - x0 * S) < 1e-6,
+               "north": lambda v: abs(v.co.y - y1 * S) < 1e-6, "south": lambda v: abs(v.co.y - y0 * S) < 1e-6}.get(
+        wall, lambda v: False)
+    edges = [e for e in bm.edges if not all(on_wall(v) for v in e.verts)]
+    res = bmesh.ops.bevel(bm, geom=edges, offset=float(rnd["r"]) * S, offset_type='OFFSET',
+                          segments=int(rnd.get("segments", 6)), profile=0.5, affect='EDGES', clamp_overlap=True)
+    for f in res["faces"]:
+        f.smooth = True
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish_obj(name, bm, coll, props)
+
+
 def build_furniture(root, data, group="Мебель"):
     coll = get_coll(group, root)
     for f in data:
         for k, part in enumerate(f.get("parts", [])):
-            prism(f"{f['id']}_{part.get('name', k + 1)}", _rect(*part["rect"]), [], part["z0"], part["z1"], coll,
+            make = (lambda n, o, h, a, b, c, p, rnd=part["round"]: rounded_box(n, part["rect"], a, b, rnd, c, p)) \
+                if part.get("round") else prism
+            make(f"{f['id']}_{part.get('name', k + 1)}", _rect(*part["rect"]), [], part["z0"], part["z1"], coll,
                   {"kind": "furniture", "id": f["id"], "part": part.get("name", ""), "material": part.get("material", ""),
                    "desc": f.get("desc", "")})
 
@@ -514,8 +557,8 @@ def render_eevee(name, cam, hide=()):
     sc.render.engine = "BLENDER_EEVEE"
     try: sc.eevee.use_raytracing = True
     except AttributeError: pass
-    sc.view_settings.view_transform = "AgX"
-    sc.view_settings.exposure = -1.0
+    sc.view_settings.view_transform = "Khronos PBR Neutral"   # цвета материалов как есть (белая краска — белая)
+    sc.view_settings.exposure = -1.1
     sc.render.resolution_x, sc.render.resolution_y = 1600, 1200
     sc.render.filepath = str(RENDER_DIR / f"{name}.png")
     bpy.ops.render.render(write_still=True)

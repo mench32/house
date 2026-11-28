@@ -32,6 +32,7 @@ class Opening:
     height: float; sill: float; hinge: str | None; swing: str | None
     desc: str; src: str; assumed: list; glass: bool = False
     leaf: str = "open"; slide: dict = None
+    reveal: dict = None              # {side: left|right, depth: mm} — frame set back from that wall face
     cut: Polygon = None              # footprint through the whole wall thickness
     seg: LineString = None           # opening segment on the wall axis
 
@@ -49,6 +50,7 @@ class Model:
     finish: dict; builtin: list; furniture: list
     appliances: list = field(default_factory=list)
     layer_files: dict = field(default_factory=dict)
+    skirting: dict = None            # 30_builtin.yaml → skirting: {height, thickness, exclude_rooms}
 
 
 def _load(name):
@@ -106,11 +108,15 @@ def load_model() -> Model:
                     float(o.get("height", dflt.get(t, {}).get("height", 2100))),
                     float(o.get("sill", dflt.get(t, {}).get("sill", 0))),
                     o.get("hinge"), o.get("swing"), o.get("desc", ""), o.get("src", "plan"), o.get("assumed", []),
-                    bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"))
+                    bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), o.get("reveal"))
         if O.leaf not in ("open", "closed", "none"):
             errors.append(f"проём {oid}: leaf должно быть open / closed / none"); continue
         if O.slide is not None and (O.slide.get("side") not in ("left", "right") or O.slide.get("to") not in ("start", "end")):
             errors.append(f"проём {oid}: slide нужно {{side: left|right, to: start|end}}"); continue
+        rv = O.reveal
+        if rv is not None and (rv.get("side") not in ("left", "right") or not isinstance(rv.get("depth"), (int, float))
+                               or not 0 <= rv["depth"] <= W.thickness):
+            errors.append(f"проём {oid}: reveal нужно {{side: left|right, depth: 0…{W.thickness:.0f}}}"); continue
         O.seg = substring(W.axis, s0, s1)
         O.cut = O.seg.buffer(W.thickness / 2 + 1, cap_style="flat", join_style="mitre")
         openings[oid] = O
@@ -158,6 +164,13 @@ def load_model() -> Model:
         if hit > 100:
             errors.append(f"встроенное {bid}: пересекается со стеной на {hit / 1e6:.3f} м²")
 
+    sk = bi.get("skirting")
+    if sk is not None:
+        if not all(isinstance(sk.get(k), (int, float)) and sk[k] > 0 for k in ("height", "thickness")):
+            errors.append("плинтус: нужны height и thickness > 0 (мм)")
+        for rid in sk.get("exclude_rooms", []) or []:
+            if rid not in rooms: errors.append(f"плинтус: exclude_rooms — нет помещения {rid}")
+
     wall_union = unary_union([w.poly for w in walls.values()])
     for f in (fu.get("furniture", []) or []) + (ap.get("appliances", []) or []):
         fid = f.get("id")
@@ -175,7 +188,8 @@ def load_model() -> Model:
 
     return Model(proj, walls, openings, rooms, shell.get("blocks", []), fin,
                  bi.get("builtin", []), fu.get("furniture", []), ap.get("appliances", []) or [],
-                 {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5, "appliances": p6})
+                 {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5, "appliances": p6},
+                 bi.get("skirting"))
 
 
 def walls_by_type(m: Model, cut=True):

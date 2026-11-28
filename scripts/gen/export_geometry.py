@@ -4,7 +4,8 @@ Blender's bundled Python has no shapely, so all 2D geometry is resolved here.
 Each layer is a separate top-level key so the 3D side can rebuild layers independently.
 """
 import json, hashlib, pathlib
-from shapely.geometry import MultiPolygon
+from shapely.geometry import MultiPolygon, Polygon, Point, box
+from shapely.ops import unary_union
 from .model import Model, wall_frame_at
 
 
@@ -17,6 +18,46 @@ def _rings(g):
 
 def _hash(obj):
     return hashlib.sha1(json.dumps(obj, sort_keys=True, ensure_ascii=False).encode()).hexdigest()[:12]
+
+
+def _skirting(m: Model, floor: float):
+    """Skirting strip along every indoor room's perimeter (minus excluded rooms), cut at door openings
+    and under floor-standing built-ins (wardrobes, kitchen base units, fridge niche)."""
+    sk = m.skirting
+    if not sk: return []
+    t, h = float(sk["thickness"]), float(sk["height"])
+    skip = set(sk.get("exclude_rooms", []) or [])
+    gaps = [o.seg.buffer(m.walls[o.wall].thickness / 2 + t + 20, cap_style="flat", join_style="mitre")
+            for o in m.openings.values() if o.sill == 0]
+    gaps += [box(*b["rect"]) for b in m.builtin if b.get("z0", 0) == 0 and b.get("type") != "slab"]
+    cut = unary_union(gaps) if gaps else None
+    # recessed frames (reveal): skirting also runs along both reveal jambs, from the frame out to the room face
+    # (+ t past the face to close the outer corner with the room strip)
+    jambs = {}
+    for o in m.openings.values():
+        rv = o.reveal
+        if not rv or o.sill != 0: continue
+        w = m.walls[o.wall]; T = w.thickness
+        (sx, sy), (dx, dy), (nx, ny) = wall_frame_at(w, o.offset)
+        sg = 1 if rv["side"] == "left" else -1
+        P = lambda u, v: (sx + u * dx + v * nx, sy + u * dy + v * ny)
+        va, vb = sg * (T / 2 - rv["depth"]), sg * (T / 2 + t)
+        for u0, u1 in ((0, t), (o.width - t, o.width)):
+            piece = Polygon([P(u0, va), P(u1, va), P(u1, vb), P(u0, vb)])
+            rid = next((r.id for r in m.rooms.values() if r.poly.buffer(1).contains(Point(P(o.width / 2, sg * (T / 2 + 50))))), None)
+            if rid: jambs.setdefault(rid, []).append(piece)
+    out = []
+    for r in m.rooms.values():
+        if r.outdoor or r.id in skip: continue
+        strip = r.poly.difference(r.poly.buffer(-t, join_style="mitre"))
+        if cut is not None: strip = strip.difference(cut)
+        if r.id in jambs: strip = unary_union([strip] + jambs[r.id])
+        strip = strip.buffer(0)
+        if strip.is_empty: continue
+        out.append({"id": f"SK_{r.id}", "type": "skirting", "group": "Плинтус", "room": r.id,
+                    "desc": f"Плинтус, {r.name}", "polygons": _rings(strip), "z0": floor, "z1": floor + h,
+                    "src": sk.get("src", ""), "assumed": sk.get("assumed", [])})
+    return out
 
 
 def export_geometry(m: Model, path: pathlib.Path):
@@ -53,7 +94,7 @@ def export_geometry(m: Model, path: pathlib.Path):
             "hinge": o.hinge, "swing": o.swing, "assumed": o.assumed, "src": o.src,
             "wall_thickness": w.thickness, "start": [round(v, 1) for v in P0], "dir": [round(v, 6) for v in d],
             "normal": [round(v, 6) for v in n],
-            "glass": o.glass, "leaf": o.leaf, "slide": o.slide,
+            "glass": o.glass, "leaf": o.leaf, "slide": o.slide, "reveal": o.reveal,
             # floor inside door openings (seamless tile between rooms)
             "threshold": _rings(o.seg.buffer(w.thickness / 2, cap_style="flat", join_style="mitre")) if o.sill == 0 else [],
             "footprint": _rings(o.seg.buffer(w.thickness / 2, cap_style="flat", join_style="mitre")),
@@ -72,6 +113,7 @@ def export_geometry(m: Model, path: pathlib.Path):
         else:
             z1 = floor + rc if b.get("height", "ceiling") == "ceiling" else z0 + b["height"]
         builtin.append({**b, "z0": z0, "z1": z1, "assumed": b.get("assumed", [])})
+    builtin += _skirting(m, floor)
     layers = {"shell": shell, "openings": openings, "builtin": builtin, "furniture": m.furniture,
               "appliances": m.appliances,
               "finish": m.finish}

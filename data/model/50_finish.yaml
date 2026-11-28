@@ -17,7 +17,9 @@
 #   floor.<room> / floor.*, ceiling.<room> / ceiling.*
 #   openings.frame, openings.<id>.frame, openings.glass, openings.<id>.glass,
 #   openings.leaf, openings.<id>.leaf (полотна дверей), floor.threshold (пол в дверных проёмах), railing
+#   skirting / skirting.<room> — вертикальные грани плинтуса; skirting.top / skirting.<room>.top — верхняя грань
 #   builtin.body / builtin.front / builtin.<id>.body / builtin.<id>.front (встроенная мебель)
+#   builtin.top (столешницы), builtin.panel (панели на стене: фартук)
 #   мебель (40_furniture.yaml): материал задаётся прямо в части (material: <id>)
 # ─────────────────────────────────────────────────────────────
 
@@ -47,6 +49,18 @@ materials:
     texture_size_mm: [600, 430]            # по глубине — ровно столешница (фото от стены до края)
     roughness: 0.3
     src: {texture: user_photo}
+  marble_kitchen:                          # фартук и столешница: светлый «мрамор» с диагональными прожилками
+    color: "#C5C4C3"
+    texture: textures/marble_kitchen.png   # из фото photos/kitchen_backsplash.png (scripts/14_marble_texture.py)
+    texture_size_mm: [953, 493]            # высота фото ≈ высота фартука (оценка)
+    roughness: 0.25
+    src: {texture: user_photo, texture_size_mm: assumed}
+  marble_kitchen_top:                      # то же для столешницы: картинка повёрнута, длинная сторона — вдоль столешницы
+    color: "#C5C4C3"
+    texture: textures/marble_kitchen_top.png
+    texture_size_mm: [493, 953]
+    roughness: 0.25
+    src: {texture: user_photo, texture_size_mm: assumed}
   furn_grey:   {color: "#8E8F8C", roughness: 0.6, src: assumed}       # IKEA BRIMNES «серый» — условно
   mattress:    {color: "#EEEDEA", roughness: 0.9, src: assumed}
   sofa_fabric:                                                       # IKEA GUNNARED тёмно-серый (текстура сгенерирована)
@@ -67,6 +81,8 @@ assign:
   wall_faces.WC1: tile                     # санузлы: плитка на стенах до потолка
   wall_faces.WC2: tile
   floor.*: tile                            # «во всей квартире на полу такая же плитка»; в проёмах тоже — без порогов
+  skirting: tile                           # плинтус: вертикальная грань — та же напольная плитка (5 см на стене)
+  skirting.top: wall_white                 # верхняя (горизонтальная) грань плинтуса — белая, как стена
   ceiling.*: ceiling
   openings.frame: frame
   openings.WN1.frame: frame_black          # окна
@@ -86,7 +102,8 @@ assign:
   railing.glass: glass                     # стеклянная перегородка над бортиком
   builtin.body: wardrobe_grey              # встроенные шкафы — серые (фото поверхности)
   builtin.front: wardrobe_grey
-  builtin.top: countertop                  # столешницы
+  builtin.top: marble_kitchen_top          # столешницы (прежний вариант: countertop — тёмное фото photos/countertop.png)
+  builtin.panel: marble_kitchen            # фартук
   builtin.KB1.body: wood                   # нижние шкафы кухни — как двери
   builtin.KB1.front: wood
   builtin.KB2.body: wood

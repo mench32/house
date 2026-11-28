@@ -19,7 +19,7 @@ grid:                       # оси (src: plan)
 
 heights:
   floor: {value: 0, src: assumed}             # уровень чистого пола квартиры
-  ceiling: {value: 2900, src: assumed}        # высота потолка от чистого пола
+  ceiling: {value: 2850, src: measured}       # высота потолка от чистого пола (замер 2026-11-28)
   # потолок ниже в отдельных помещениях: room_id → высота
   ceiling_overrides: {}
   railing: {value: 1000, src: assumed}        # общая высота ограждений балконов (бортик + стекло)

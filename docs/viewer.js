@@ -6,12 +6,12 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
-const EYE = 1.6;          // высота глаз, м
+const EYE = 1.7;          // высота камеры в режиме «Ходить», м (со слов: на уровне человека 170 см)
 const SPEED = 1.8;        // скорость ходьбы, м/с (Shift — ×2)
 const RADIUS = 0.25;      // «толщина» человека для столкновений, м
 
 // Порядок и подписи групп (коллекции Blender)
-const GROUP_ORDER = ['Стены', 'Пол', 'Потолок', 'Ограждения', 'Рамы', 'Полотна', 'Стёкла', 'Шкафы', 'Кухня', 'Мебель', 'Техника'];
+const GROUP_ORDER = ['Стены', 'Пол', 'Плинтус', 'Потолок', 'Ограждения', 'Рамы', 'Полотна', 'Стёкла', 'Шкафы', 'Кухня', 'Мебель', 'Техника'];
 
 const hint = document.getElementById('hint');
 const cross = document.getElementById('cross');
@@ -21,8 +21,8 @@ const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-renderer.toneMapping = THREE.AgXToneMapping;           // мягкие, естественные переходы, не выжигает белое
-renderer.toneMappingExposure = 0.85;
+renderer.toneMapping = THREE.NeutralToneMapping;       // Khronos PBR Neutral: цвета материалов как есть (белая краска остаётся белой), мягко гасит только пересветы
+renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;                       // тени используются только в режиме «Только из окон»
 renderer.shadowMap.type = THREE.PCFShadowMap;            // + radius → размытые края теней
 document.body.appendChild(renderer.domElement);
@@ -31,7 +31,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ecf1);
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 300);
 
-const hemi = new THREE.HemisphereLight(0xf4f6fa, 0xc9bfae, 1.3); scene.add(hemi);
+const hemi = new THREE.HemisphereLight(0xffffff, 0xf2eee8, 1.3); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff8ee, 0.9); sun.position.set(-8, 14, 10); scene.add(sun);
 const fill = new THREE.DirectionalLight(0xffffff, 0.4); fill.position.set(9, 7, -8); scene.add(fill);
 const indoor = new THREE.Group(); scene.add(indoor);       // мягкий свет в комнатах (для режима «Ходить»)
@@ -137,7 +137,7 @@ function buildDaylight() {
                         : new THREE.Vector3(0, 0, Math.sign(center.z - c.z) || 1);
     const area = Math.max(s.x, s.z) * s.y;                 // площадь проёма, м²
     // прямой свет неба: прожектор снаружи, мягкий край, с тенями (стены не пропускают)
-    const spot = new THREE.SpotLight(0xfff4e8, 26 * area, 16, THREE.MathUtils.degToRad(58), 1.0, 1.4);
+    const spot = new THREE.SpotLight(0xfff4e8, 13 * area, 16, THREE.MathUtils.degToRad(58), 1.0, 1.4);
     spot.position.copy(c).addScaledVector(n, -2.6).add(new THREE.Vector3(0, 1.2, 0));
     spot.target.position.copy(c).addScaledVector(n, 3).add(new THREE.Vector3(0, -1.0, 0));
     spot.castShadow = true;
@@ -145,11 +145,14 @@ function buildDaylight() {
     spot.shadow.bias = -0.0004; spot.shadow.normalBias = 0.02; spot.shadow.radius = 7;   // мягкий край тени
     daylight.add(spot, spot.target);
     // отражённый свет: мягкое свечение внутри у окна (от освещённого пола и откосов), без теней, недалеко
-    const bounce = new THREE.PointLight(0xfff3e6, 6 * area, 6, 1.5);
+    const bounce = new THREE.PointLight(0xfff3e6, 3 * area, 6, 1.5);
     bounce.position.copy(c).addScaledVector(n, 1.0).add(new THREE.Vector3(0, -0.2, 0));
     daylight.add(bounce);
   }
 }
+
+// общий рассеянный фон: при обзоре/сверху ламп нет — фон сильнее, чтобы белые стены были белыми
+function updateHemi() { hemi.intensity = lightMode === 'windows' ? 0.55 : (mode === 'walk' ? 1.3 : 2.2); }
 
 function setLight(m) {
   lightMode = m;
@@ -158,7 +161,7 @@ function setLight(m) {
   const win = m === 'windows';
   daylight.visible = win;
   sun.visible = fill.visible = !win;
-  hemi.intensity = win ? 0.55 : 1.3;                         // общий рассеянный фон
+  updateHemi();
   indoor.visible = !win && mode === 'walk';
   scene.background.set(win ? 0xcfd8e3 : 0xe9ecf1);
 }
@@ -196,7 +199,7 @@ function setMode(m) {
   for (const id of ['orbit', 'top', 'walk']) document.getElementById('m-' + id).classList.toggle('on', id === m);
   const ceil = m === 'walk';
   setCheckbox('Потолок', ceil);
-  indoor.visible = m === 'walk' && lightMode === 'lamps';
+  indoor.visible = m === 'walk' && lightMode === 'lamps'; updateHemi();
   cross.style.display = 'none';
   frame();
   if (m === 'walk') {
@@ -273,8 +276,8 @@ document.getElementById('m-walk').onclick = () => setMode('walk');
 document.getElementById('l-lamps').onclick = () => setLight('lamps');
 document.getElementById('l-windows').onclick = () => setLight('windows');
 const exp = document.getElementById('exposure');                     // ползунок яркости (запоминается в браузере)
-try { const v = localStorage.getItem('apt205.exposure'); if (v) exp.value = v; } catch (e) {}
-const applyExposure = () => { renderer.toneMappingExposure = +exp.value; try { localStorage.setItem('apt205.exposure', exp.value); } catch (e) {} };
+try { const v = localStorage.getItem('apt205.exposure2'); if (v) exp.value = v; } catch (e) {}
+const applyExposure = () => { renderer.toneMappingExposure = +exp.value; try { localStorage.setItem('apt205.exposure2', exp.value); } catch (e) {} };
 exp.addEventListener('input', applyExposure); applyExposure();
 renderer.domElement.addEventListener('click', () => { if (mode === 'walk' && !walk.isLocked) walk.lock(); });
 walk.addEventListener('lock', () => { cross.style.display = 'block'; });
