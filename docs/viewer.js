@@ -50,10 +50,14 @@ const walk = new PointerLockControls(camera, document.body);
 const groups = new Map();      // имя группы → [meshes]
 const rooms = [];              // {name, area, outdoor, box}
 const colliders = [];          // стены и ограждения
+const options = new Map();     // варианты (галочки): id → {label, on, parts: [mesh]}; деталь видна, если on == userData.when
+const groupOn = new Map();     // имя группы → включена ли галочка слоя
 let center = new THREE.Vector3(), size = 10, mode = 'orbit';
 
 // userData лежит на узле; у стен с двумя материалами меш — дочерний объект узла
 const dataOf = (o) => (o.userData && o.userData.kind) ? o.userData : (o.parent ? o.parent.userData : {});
+// деталь подходит к текущему состоянию своей галочки-варианта (без варианта — всегда)
+const variantOk = (o) => { const u = dataOf(o); return !u.option || !options.has(u.option) || options.get(u.option).on === !!u.when; };
 
 // ── загрузка ────────────────────────────────────────────
 new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
@@ -64,6 +68,10 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
     const g = u.group || 'Прочее';
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(o);
+    if (u.option) {
+      if (!options.has(u.option)) options.set(u.option, { label: u.option_label || u.option, on: !!u.option_default, parts: [] });
+      options.get(u.option).parts.push(o);
+    }
     if (u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) colliders.push(o);
     o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass'; o.receiveShadow = true;
     if (u.kind === 'railing_glass' && o.material) { o.material.transparent = true; o.material.depthWrite = false; o.renderOrder = 2; }
@@ -171,7 +179,13 @@ function setLight(m) {
 }
 
 // ── интерфейс ──────────────────────────────────────────
-function setVisible(name, on) { for (const m of groups.get(name) || []) m.visible = on; }
+function setVisible(name, on) { groupOn.set(name, on); for (const m of groups.get(name) || []) m.visible = on && variantOk(m); }
+function setOption(id, on) {
+  const opt = options.get(id); if (!opt) return;
+  opt.on = on;
+  for (const m of opt.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
+  try { localStorage.setItem('apt205.opt.' + id, on ? '1' : '0'); } catch (e) {}
+}
 
 function buildUI() {
   const box = document.getElementById('layers');
@@ -183,6 +197,17 @@ function buildUI() {
     box.appendChild(lab);
     lab.querySelector('input').addEventListener('change', (e) => setVisible(n, e.target.checked));
   }
+  const obox = document.getElementById('options');          // варианты: галочка на каждый (состояние запоминается)
+  for (const [id, opt] of options) {
+    let on = opt.on;
+    try { const v = localStorage.getItem('apt205.opt.' + id); if (v !== null) on = v === '1'; } catch (e) {}
+    const lab = document.createElement('label');
+    lab.innerHTML = `<input type="checkbox" id="o-${id}"${on ? ' checked' : ''}> ${opt.label}`;
+    obox.appendChild(lab);
+    lab.querySelector('input').addEventListener('change', (e) => setOption(id, e.target.checked));
+    setOption(id, on);
+  }
+  document.getElementById('options-h').style.display = options.size ? '' : 'none';
   const list = document.getElementById('rooms');
   let inside = 0, out = 0;
   for (const r of rooms.sort((a, b) => b.area - a.area)) {
@@ -241,8 +266,11 @@ const DIRS8 = [...Array(8).keys()].map((i) => new THREE.Vector3(Math.cos(i * Mat
 const walls = () => colliders.filter(isWallLike);
 const probe = new THREE.Raycaster();
 function isFree(x, z, footY, clear) {
-  for (const b of obstacleBoxes()) {
-    if (!b || b.max.y < footY + 0.05 || b.min.y > footY + EYE) continue;   // ниже пола / выше головы (верхние шкафы)
+  const boxes = obstacleBoxes();
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (!b || !variantOk(colliders[i])) continue;
+    if (b.max.y < footY + 0.05 || b.min.y > footY + EYE) continue;   // ниже пола / выше головы (верхние шкафы)
     if (x > b.min.x - clear && x < b.max.x + clear && z > b.min.z - clear && z < b.max.z + clear) return false;
   }
   if (clear > 0) {
@@ -305,6 +333,7 @@ function blocked(from, dir, dist) {
     ray.set(new THREE.Vector3(from.x, foot + h, from.z), dir);
     ray.far = dist + RADIUS;
     for (const hit of ray.intersectObjects(colliders, false)) {
+      if (!variantOk(hit.object)) continue;                        // другой вариант (галочка выключена)
       // если стоим внутри этого предмета (застряли) — он не держит, можно выйти
       const bb = obstacleBoxes()[colliders.indexOf(hit.object)];   // у стен bb = null → держат всегда
       if (bb && from.x > bb.min.x && from.x < bb.max.x && from.z > bb.min.z && from.z < bb.max.z) continue;

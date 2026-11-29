@@ -6,7 +6,7 @@ from ezdxf import units
 from ezdxf.enums import TextEntityAlignment, MTextEntityAlignment
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.ops import substring
-from .model import Model, walls_by_type, wall_frame_at, ROOT
+from .model import Model, walls_by_type, wall_frame_at, in_default_variant, ROOT
 
 LAYERS = {  # name: (ACI colour, linetype, lineweight 1/100 mm, description)
     "A-WALL-EXT":   (1, "CONTINUOUS", 50, "Наружные стены"),
@@ -123,6 +123,7 @@ def export_dxf(m: Model, path: pathlib.Path, with_scan=False):
     for items, layer in ((m.furniture, "A-FURN"), (m.appliances, "A-EQPM")):
         for f in items:
             for part in f.get("parts", []):
+                if not in_default_variant(f, part): continue           # другой вариант (галочка в просмотрщике)
                 x0, y0, x1, y1 = part["rect"]
                 msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": layer})
 

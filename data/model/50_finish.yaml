@@ -16,7 +16,7 @@
 #   walls.<id> / walls.<type> / walls.*  — стены целиком
 #   floor.<room> / floor.*, ceiling.<room> / ceiling.*
 #   openings.frame, openings.<id>.frame, openings.glass, openings.<id>.glass,
-#   openings.leaf, openings.<id>.leaf (полотна дверей), floor.threshold (пол в дверных проёмах), railing
+#   openings.leaf, openings.<id>.leaf (полотна дверей), openings.windowsill / openings.<id>.windowsill, floor.threshold (пол в дверных проёмах), railing
 #   skirting / skirting.<room> — вертикальные грани плинтуса; skirting.top / skirting.<room>.top — верхняя грань
 #   builtin.body / builtin.front / builtin.<id>.body / builtin.<id>.front (встроенная мебель)
 #   builtin.top (столешницы), builtin.panel (панели на стене: фартук)
@@ -42,6 +42,7 @@ materials:
     src: {color: photo, texture: user_photo, texture_size_mm: assumed}
     # прежний вариант: textures/wood_oak.png (сгенерированный, #C8A27C)
   frame_black: {color: "#111111", roughness: 0.7, src: user}          # «рамы в окнах и балконных дверях чёрные»
+  windowsill:  {color: "#F2F1EE", roughness: 0.4, src: assumed}       # подоконник: белый полуглянец (цвет — допущение)
   railing:     {color: "#5A5A5A", roughness: 0.5, src: assumed}
   countertop:
     color: "#90887C"
@@ -63,6 +64,7 @@ materials:
     src: {texture: user_photo, texture_size_mm: assumed}
   furn_grey:   {color: "#8E8F8C", roughness: 0.6, src: assumed}       # IKEA BRIMNES «серый» — условно
   mattress:    {color: "#EEEDEA", roughness: 0.9, src: assumed}
+  table_beech: {color: "#6E5340", roughness: 0.5, src: assumed}       # IKEA SKANSNÄS шпон бука коричневый — условно
   sofa_fabric:                                                       # IKEA GUNNARED тёмно-серый (текстура сгенерирована)
     color: "#515356"
     texture: textures/gunnared_dark_grey.png   # scripts/13_fabric_texture.py
@@ -72,6 +74,8 @@ materials:
   mirror:      {color: "#E6EAEC", metallic: 1.0, roughness: 0.02, src: user}   # зеркало (в браузере — живое отражение, подложка серая)
   appliance_steel:  {color: "#3C3E41", roughness: 0.35, src: bosch}   # антрацитовая сталь (Bosch KGN49OCAF)
   appliance_handle: {color: "#2B2C2E", roughness: 0.4, src: assumed}
+  washer_white:     {color: "#F2F2F0", roughness: 0.3, src: assumed}    # стиральная машина Bosch WGG244ZCGR — белая
+  washer_glass:     {color: "#2A2F35", roughness: 0.05, src: assumed}   # стекло люка (тёмное, условно)
   wardrobe_grey:  {color: "#B0A8A2", roughness: 0.6, src: photo}       # встроенные шкафы: однотонный тёплый серый, матовый (photos/wardrobe_surface.png)
   glass:       {color: "#BFD9E6", alpha: 0.3, roughness: 0.05, src: assumed}
   assumed_highlight: {color: "#FF8C1A"}    # подсветка допущений (служебный)
@@ -81,14 +85,18 @@ assign:
   wall_faces.WC1: tile                     # санузлы: плитка на стенах до потолка
   wall_faces.WC2: tile
   floor.*: tile                            # «во всей квартире на полу такая же плитка»; в проёмах тоже — без порогов
-  skirting: tile                           # плинтус: вертикальная грань — та же напольная плитка (5 см на стене)
+  skirting: tile                           # плинтус: вертикальная грань — та же напольная плитка (7 см на стене)
   skirting.top: wall_white                 # верхняя (горизонтальная) грань плинтуса — белая, как стена
   ceiling.*: ceiling
   openings.frame: frame
   openings.WN1.frame: frame_black          # окна
   openings.WN2.frame: frame_black
   openings.WN3.frame: frame_black
+  openings.WN1.leaf: frame_black           # створки окон-слайдеров
+  openings.WN2.leaf: frame_black
+  openings.windowsill: windowsill          # подоконники (WN1, WN2)
   openings.D7.frame: frame_black           # кухня → малый балкон
+  openings.D7.leaf: frame_black            # створка D7 — чёрная рама со стеклом
   openings.D8.frame: frame_black           # гостиная → большой балкон
   openings.D2.frame: wood                  # межкомнатные — дерево
   openings.D3.frame: wood

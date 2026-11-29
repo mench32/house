@@ -32,7 +32,10 @@ class Opening:
     height: float; sill: float; hinge: str | None; swing: str | None
     desc: str; src: str; assumed: list; glass: bool = False
     leaf: str = "open"; slide: dict = None
+    leaf_angle: float = 90           # swing leaf opening angle, degrees
     reveal: dict = None              # {side: left|right, depth: mm} — frame set back from that wall face
+    windowsill: dict = None          # {protrude, ears, thickness: mm} — board under a recessed window (reveal side)
+    sash: dict = None                # {panels: 2, open: 0…1} — sliding window sashes on two tracks
     cut: Polygon = None              # footprint through the whole wall thickness
     seg: LineString = None           # opening segment on the wall axis
 
@@ -40,6 +43,7 @@ class Opening:
 @dataclass
 class Room:
     id: str; name: str; seed: tuple; outdoor: bool
+    floor: float = 0                 # floor level relative to the apartment floor, mm
     poly: Polygon = None
     label_pt: tuple = None
 
@@ -108,15 +112,34 @@ def load_model() -> Model:
                     float(o.get("height", dflt.get(t, {}).get("height", 2100))),
                     float(o.get("sill", dflt.get(t, {}).get("sill", 0))),
                     o.get("hinge"), o.get("swing"), o.get("desc", ""), o.get("src", "plan"), o.get("assumed", []),
-                    bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), o.get("reveal"))
+                    bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), reveal=o.get("reveal"),
+                    leaf_angle=float(o.get("leaf_angle", 90)), windowsill=o.get("windowsill"),
+                    sash=o.get("sash"))
         if O.leaf not in ("open", "closed", "none"):
             errors.append(f"проём {oid}: leaf должно быть open / closed / none"); continue
+        if not 0 < O.leaf_angle <= 180:
+            errors.append(f"проём {oid}: leaf_angle должен быть 0…180 (градусы)"); continue
         if O.slide is not None and (O.slide.get("side") not in ("left", "right") or O.slide.get("to") not in ("start", "end")):
             errors.append(f"проём {oid}: slide нужно {{side: left|right, to: start|end}}"); continue
         rv = O.reveal
         if rv is not None and (rv.get("side") not in ("left", "right") or not isinstance(rv.get("depth"), (int, float))
                                or not 0 <= rv["depth"] <= W.thickness):
             errors.append(f"проём {oid}: reveal нужно {{side: left|right, depth: 0…{W.thickness:.0f}}}"); continue
+        ws = O.windowsill
+        if ws is not None:
+            if rv is None or O.sill <= 0:
+                errors.append(f"проём {oid}: windowsill нужен reveal (с какой стороны подоконник) и sill > 0"); continue
+            ws = {"protrude": 20, "ears": 50, "thickness": 20, **ws}
+            if not all(isinstance(ws[k], (int, float)) and ws[k] >= 0 for k in ("protrude", "ears", "thickness")) \
+                    or ws["thickness"] >= O.sill:
+                errors.append(f"проём {oid}: windowsill нужно {{protrude, ears, thickness: мм ≥ 0}}, thickness < sill"); continue
+            O.windowsill = {k: float(ws[k]) for k in ("protrude", "ears", "thickness")}
+        sh = O.sash
+        if sh is not None:
+            sh = {"panels": 2, "open": 0, **sh}
+            if t != "window" or sh["panels"] != 2 or not isinstance(sh["open"], (int, float)) or not 0 <= sh["open"] <= 1:
+                errors.append(f"проём {oid}: sash только у окон: {{panels: 2, open: 0…1}}"); continue
+            O.sash = {"panels": 2, "open": float(sh["open"])}
         O.seg = substring(W.axis, s0, s1)
         O.cut = O.seg.buffer(W.thickness / 2 + 1, cap_style="flat", join_style="mitre")
         openings[oid] = O
@@ -136,6 +159,9 @@ def load_model() -> Model:
     owner = {}
     for r in shell.get("rooms", []):
         R = Room(r["id"], r.get("name", r["id"]), tuple(r["seed"]), bool(r.get("outdoor", False)))
+        if not isinstance(r.get("floor", 0), (int, float)):
+            errors.append(f"помещение {R.id}: floor должен быть числом (мм)"); continue
+        R.floor = float(r.get("floor", 0))
         hit = [i for i, g in enumerate(regions) if g.contains(Point(R.seed))]
         if not hit:
             errors.append(f"помещение {R.id}: seed {R.seed} попадает в стену или вне квартиры"); continue
@@ -174,10 +200,17 @@ def load_model() -> Model:
     wall_union = unary_union([w.poly for w in walls.values()])
     for f in (fu.get("furniture", []) or []) + (ap.get("appliances", []) or []):
         fid = f.get("id")
+        opt = f.get("option")
+        if opt is not None and not (isinstance(opt, dict) and opt.get("id") and isinstance(opt.get("default", False), bool)):
+            errors.append(f"мебель {fid}: option должен быть {{id, label, default: true|false}}")
         for part in f.get("parts", []):
+            if "when" in part and (opt is None or not isinstance(part["when"], bool)):
+                errors.append(f"мебель {fid}/{part.get('name')}: when (true|false) — только у предмета с option")
             r = part.get("rect")
             if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
                 errors.append(f"мебель {fid}/{part.get('name')}: rect должен быть [x0, y0, x1, y1]"); continue
+            if part.get("cylinder") not in (None, "x", "y", "z"):
+                errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
             if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(box(*r)):
                 errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
             if box(*r).intersection(wall_union).area > 100:
@@ -190,6 +223,11 @@ def load_model() -> Model:
                  bi.get("builtin", []), fu.get("furniture", []), ap.get("appliances", []) or [],
                  {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5, "appliances": p6},
                  bi.get("skirting"))
+
+
+def in_default_variant(item: dict, part: dict) -> bool:
+    """Part shown in the default variant of its item (option.default); parts without `when` are always shown."""
+    return "when" not in part or part["when"] == bool((item.get("option") or {}).get("default", False))
 
 
 def walls_by_type(m: Model, cut=True):

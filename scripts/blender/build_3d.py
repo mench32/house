@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "21"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "25"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -210,6 +210,7 @@ def apply_materials(mats, assign, highlight=False):
         if kind == "floor":     keys, var = [f"floor.{ob['id']}"], "floor"
         elif kind == "ceiling": keys, var = [f"ceiling.{ob['id']}"], "floor"
         elif kind == "frame":   keys, var = [f"openings.{ob['id']}.frame", "openings.frame"], None
+        elif kind == "windowsill": keys, var = [f"openings.{ob['id']}.windowsill", "openings.windowsill"], None
         elif kind == "glass":   keys, var = [f"openings.{ob['id']}.glass", "openings.glass"], None
         elif kind == "leaf":    keys, var = [f"openings.{ob['id']}.leaf", "openings.leaf"], None
         elif kind == "builtin_body":  keys, var = [f"builtin.{ob['id']}.body", "builtin.body"], None
@@ -326,9 +327,33 @@ def build_openings(root, data):
         obox(f"Рама_{o['id']}_T", o, fw, w - fw, va_, vb_, z1 - fw, z1, cf, pr)
         if not is_door:
             obox(f"Рама_{o['id']}_B", o, fw, w - fw, va_, vb_, z0, z0 + fw, cf, pr)
+        ws = o.get("windowsill")
+        if ws and rv:                                 # windowsill: fills the reveal up to the frame, sticks out of the wall
+            sg = 1 if rv["side"] == "left" else -1    # by `protrude` and past both jambs by `ears`
+            vf, vw, vo, e = vc + sg * fd / 2, sg * t / 2, sg * (t / 2 + ws["protrude"]), ws["ears"]
+            sx, sy = o["start"]; dx, dy = o["dir"]; nx, ny = o["normal"]
+            P = lambda u, vv: [sx + u * dx + vv * nx, sy + u * dy + vv * ny]
+            ring = [P(0, vf), P(w, vf), P(w, vw), P(w + e, vw), P(w + e, vo), P(-e, vo), P(-e, vw), P(0, vw)]
+            prism(f"Подоконник_{o['id']}", ring, [], z0 - ws["thickness"], z0, cf, {"kind": "windowsill", **base})
         if o["template"] == "door_sliding" and o["glass"]:     # mullion where two glass panels meet
             obox(f"Рама_{o['id']}_M", o, w / 2 - fw / 2, w / 2 + fw / 2, va_, vb_, z0, z1 - fw, cf, pr)
-        if o["glass"]:
+        glazed_leaf = o["template"] in ("door", "door_entrance") and o["glass"] and o.get("leaf", "open") != "none"
+        sh = o.get("sash")
+        if sh:                                        # sliding window: 2 sashes (profile + glass) on two tracks in the frame
+            SP, SD, OV = 45, 26, 40                   # sash profile width, depth; overlap of the closed sashes at the meeting stile
+            si = -1 if rv and rv["side"] == "right" else 1     # room side across the wall (reveal side), else left
+            wi, za, zb = w - 2 * fw, z0 + fw, z1 - fw
+            sw = (wi + OV) / 2
+            a0 = fw + sh["open"] * (sw - OV)          # room-side sash (start end) slides toward the end
+            for k, (u0, tv) in enumerate([(a0, vc + si * fd / 4), (w - fw - sw, vc - si * fd / 4)], 1):
+                v0, v1 = tv - SD / 2, tv + SD / 2
+                sp = {"kind": "leaf", **base, "sash": k}
+                for nm, (b0, b1, c0, c1) in {"L": (u0, u0 + SP, za, zb), "R": (u0 + sw - SP, u0 + sw, za, zb),
+                                             "B": (u0 + SP, u0 + sw - SP, za, za + SP), "T": (u0 + SP, u0 + sw - SP, zb - SP, zb)}.items():
+                    obox(f"Створка_{o['id']}_{k}{nm}", o, b0, b1, v0, v1, c0, c1, cl, sp)
+                obox(f"Стекло_{o['id']}_{k}", o, u0 + SP, u0 + sw - SP, tv - 4, tv + 4, za + SP, zb - SP, cg,
+                     {"kind": "glass", **base})
+        if o["glass"] and not glazed_leaf and not sh:
             gz0 = z0 + (fw if not is_door else 0)
             obox(f"Стекло_{o['id']}", o, fw, w - fw, vc - 5, vc + 5, gz0, z1 - fw, cg, {"kind": "glass", **base})
         lp = {"kind": "leaf", **base}
@@ -342,6 +367,23 @@ def build_openings(root, data):
                 u0, u1 = (fw, fw + LT) if o["hinge"] == "start" else (w - fw - LT, w - fw)
                 va, vb = sorted([sg * (v + 1), sg * (v + 1 + lw)])
                 obox(f"Полотно_{o['id']}", o, u0, u1, va, vb, z0 + 10, top, cl, lp)
+        # glazed swing leaf (sash frame + glass), opened leaf_angle° to the swing side, pivot on the frame face
+        if glazed_leaf:
+            lw, top, bot = w - 2 * fw, z1 - fw, z0 + 10
+            sg = 1 if o["swing"] == "left" else -1
+            th = math.radians(o.get("leaf_angle", 90) if o["leaf"] == "open" else 0)
+            sx, sy = o["start"]; dx, dy = o["dir"]; nx, ny = o["normal"]
+            uh, e = (fw, 1) if o["hinge"] == "start" else (w - fw, -1)
+            ph = (sx + uh * dx + (vc + sg * fd / 2) * nx, sy + uh * dy + (vc + sg * fd / 2) * ny)
+            ax = (math.cos(th) * e * dx + math.sin(th) * sg * nx, math.cos(th) * e * dy + math.sin(th) * sg * ny)
+            bx = (-math.cos(th) * sg * nx + math.sin(th) * e * dx, -math.cos(th) * sg * ny + math.sin(th) * e * dy)
+            L = lambda a, b: [ph[0] + a * ax[0] + b * bx[0], ph[1] + a * ax[1] + b * bx[1]]
+            box2 = lambda a0, a1, b0, b1: [L(a0, b0), L(a1, b0), L(a1, b1), L(a0, b1)]
+            for nm, (a0, a1, za, zb) in {"L": (0, fw, bot, top), "R": (lw - fw, lw, bot, top),
+                                         "B": (fw, lw - fw, bot, bot + fw), "T": (fw, lw - fw, top - fw, top)}.items():
+                prism(f"Полотно_{o['id']}_{nm}", box2(a0, a1, 0, LT), [], za, zb, cl, lp)
+            prism(f"Стекло_{o['id']}", box2(fw, lw - fw, LT / 2 - 5, LT / 2 + 5), [], bot + fw, top - fw, cg,
+                  {"kind": "glass", **base})
         # barn-style sliding leaf hung on one face of the wall + header box with the rail
         sl = o.get("slide")
         if o["template"] == "door_sliding" and sl and not o["glass"]:
@@ -356,7 +398,11 @@ def build_openings(root, data):
             obox(f"Короб_{o['id']}", o, min(closed[0], cur[0]), max(closed[1], cur[1]), ha, hb, z1 + 20, z1 + 140, cl, lp)
         # floor inside the opening: tile runs through without a threshold
         for k, p in enumerate(o.get("threshold") or []):
-            plane(f"Пол_проём_{o['id']}", p["outer"], p["holes"], z0, ct, props={"kind": "threshold", "id": o["id"]})
+            tz, tb = p.get("z", z0), p.get("base")
+            if tb is not None and tb < tz:            # higher side of a step between rooms at different levels
+                prism(f"Пол_проём_{o['id']}", p["outer"], p["holes"], tb, tz, ct, {"kind": "threshold", "id": o["id"]})
+            else:
+                plane(f"Пол_проём_{o['id']}", p["outer"], p["holes"], tz, ct, props={"kind": "threshold", "id": o["id"]})
 
 
 def _rect(x0, y0, x1, y1): return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]
@@ -452,15 +498,49 @@ def rounded_box(name, rect, z0, z1, rnd, coll, props=None):
     return _finish_obj(name, bm, coll, props)
 
 
+def cylinder(name, rect, z0, z1, axis, coll, props=None, segments=48):
+    """Cylinder (elliptic if the box is not square across the axis) inscribed in box rect × [z0, z1].
+    axis = x | y | z — direction of the cylinder axis (e.g. a round door on a west/east-facing front → x)."""
+    x0, y0, x1, y1 = rect
+    lo, hi = (x0, y0, z0), (x1, y1, z1)
+    a = "xyz".index(axis); u, v = [i for i in range(3) if i != a]
+    c = [(lo[i] + hi[i]) / 2 for i in range(3)]; ru, rv = (hi[u] - lo[u]) / 2, (hi[v] - lo[v]) / 2
+    bm = bmesh.new()
+    rings = []
+    for end in (lo[a], hi[a]):
+        ring = []
+        for k in range(segments):
+            t = 2 * math.pi * k / segments; p = [0.0, 0.0, 0.0]
+            p[a] = end; p[u] = c[u] + ru * math.cos(t); p[v] = c[v] + rv * math.sin(t)
+            ring.append(bm.verts.new(tuple(q * S for q in p)))
+        rings.append(ring)
+    b, t_ = rings
+    for k in range(segments):
+        j = (k + 1) % segments
+        bm.faces.new((b[k], b[j], t_[j], t_[k])).smooth = True
+    bm.faces.new(b[::-1]); bm.faces.new(t_)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish_obj(name, bm, coll, props)
+
+
 def build_furniture(root, data, group="Мебель"):
     coll = get_coll(group, root)
     for f in data:
         for k, part in enumerate(f.get("parts", [])):
-            make = (lambda n, o, h, a, b, c, p, rnd=part["round"]: rounded_box(n, part["rect"], a, b, rnd, c, p)) \
-                if part.get("round") else prism
-            make(f"{f['id']}_{part.get('name', k + 1)}", _rect(*part["rect"]), [], part["z0"], part["z1"], coll,
-                  {"kind": "furniture", "id": f["id"], "part": part.get("name", ""), "material": part.get("material", ""),
-                   "desc": f.get("desc", "")})
+            if part.get("cylinder"):
+                make = lambda n, o, h, a, b, c, p, ax=part["cylinder"]: cylinder(n, part["rect"], a, b, ax, c, p)
+            else:
+                make = (lambda n, o, h, a, b, c, p, rnd=part["round"]: rounded_box(n, part["rect"], a, b, rnd, c, p)) \
+                    if part.get("round") else prism
+            props = {"kind": "furniture", "id": f["id"], "part": part.get("name", ""), "material": part.get("material", ""),
+                     "desc": f.get("desc", "")}
+            opt = f.get("option")
+            if opt and "when" in part:     # вариант: галочка в просмотрщике (option_*), деталь видна при галочке == when
+                props.update(option=opt["id"], option_label=opt.get("label", opt["id"]),
+                             option_default=int(bool(opt.get("default", False))), when=int(bool(part["when"])))
+            ob = make(f"{f['id']}_{part.get('name', k + 1)}", _rect(*part["rect"]), [], part["z0"], part["z1"], coll, props)
+            if opt and "when" in part and bool(part["when"]) != bool(opt.get("default", False)):
+                ob.hide_render = True; ob.hide_set(True)   # не вариант по умолчанию → не в рендерах (в .glb уходит)
 
 
 BUILDERS = {"shell": build_shell, "openings": build_openings, "builtin": build_builtin, "furniture": build_furniture,
