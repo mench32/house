@@ -50,14 +50,20 @@ const walk = new PointerLockControls(camera, document.body);
 const groups = new Map();      // имя группы → [meshes]
 const rooms = [];              // {name, area, outdoor, box}
 const colliders = [];          // стены и ограждения
-const options = new Map();     // варианты (галочки): id → {label, on, parts: [mesh]}; деталь видна, если on == userData.when
+const options = new Map();     // варианты: id → {label, value, choices, parts: [mesh]}
+                               //   галочка (choices null): value true|false, деталь видна, если value == userData.when
+                               //   выбор (choices [[id, подпись]…]): value — id, деталь видна, если он в userData.when («a,b»)
 const groupOn = new Map();     // имя группы → включена ли галочка слоя
 let center = new THREE.Vector3(), size = 10, mode = 'orbit';
 
 // userData лежит на узле; у стен с двумя материалами меш — дочерний объект узла
 const dataOf = (o) => (o.userData && o.userData.kind) ? o.userData : (o.parent ? o.parent.userData : {});
 // деталь подходит к текущему состоянию своей галочки-варианта (без варианта — всегда)
-const variantOk = (o) => { const u = dataOf(o); return !u.option || !options.has(u.option) || options.get(u.option).on === !!u.when; };
+const variantOk = (o) => {
+  const u = dataOf(o), opt = u.option && options.get(u.option);
+  if (!opt) return true;
+  return opt.choices ? String(u.when).split(',').includes(opt.value) : opt.value === !!u.when;
+};
 
 // ── загрузка ────────────────────────────────────────────
 new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
@@ -69,11 +75,15 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
     if (!groups.has(g)) groups.set(g, []);
     groups.get(g).push(o);
     if (u.option) {
-      if (!options.has(u.option)) options.set(u.option, { label: u.option_label || u.option, on: !!u.option_default, parts: [] });
+      if (!options.has(u.option)) {
+        const choices = u.option_choices ? String(u.option_choices).split('|').map((c) => c.split('=')) : null;
+        options.set(u.option, { label: u.option_label || u.option, choices, parts: [],
+                                value: choices ? String(u.option_default) : !!u.option_default });
+      }
       options.get(u.option).parts.push(o);
     }
-    if (u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) colliders.push(o);
-    o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass'; o.receiveShadow = true;
+    if ((u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) && !u.soft) colliders.push(o);   // soft — шторы: сквозь них можно пройти
+    o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass' && !(o.material && o.material.transparent); o.receiveShadow = true;
     if (u.kind === 'railing_glass' && o.material) { o.material.transparent = true; o.material.depthWrite = false; o.renderOrder = 2; }
     if (u.kind === 'glass') glassPanes.push(o);
     if (o.material && o.material.transparent) { o.material.depthWrite = false; o.renderOrder = 2; }
@@ -92,6 +102,8 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
   }
   buildDaylight();
   buildMirrors(root);                                      // живое отражение + серая глянцевая подложка
+  initSlats(root);                                         // перегородка: ламели пересчитываются по толщине
+  initFollow(root);                                        // стол со стульями едет вслед за диваном и ламелями
   buildUI();
   // параметры адреса: ?mode=orbit|top|walk&room=WC1
   const qs = new URLSearchParams(location.search);
@@ -106,6 +118,126 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
   const cam = qs.get('cam');
   if (cam) { const v = cam.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); }
 }, undefined, (err) => { hint.textContent = 'Не удалось загрузить apt205.glb — откройте через ./view.sh'; console.error(err); });
+
+// ── перегородка из ламелей (SLATS1): толщина слайдером, зазор = толщине ─────────
+// Ламели из .glb — по толщине по умолчанию; тут они заменяются своими, пересчитанными по формуле
+// scripts/gen/model.py: slat_rects. Каждая линия (вариант раскладки) берёт геометрию и материал своей первой ламели.
+const MM = 0.001;                                          // план (мм, Z вверх) → three (м): x = X, y = Z, z = −Y
+const slatLines = new Map();                               // id:line → {sp, geom, material, data, meshes: []}
+let slatRoot = null, slatSpec = null, slatSize = null;
+function slatRects(x, y, cover, t) {
+  const r = [];
+  for (let i = 0; ; i++) {
+    const y0 = y + t + 2 * t * i;
+    r.push([x, y0, x + t, y0 + t]);
+    if (y0 + t >= y + cover) return r;
+  }
+}
+function registerMesh(o) {                                 // как при загрузке: слой, вариант, столкновения, тени
+  const u = dataOf(o), g = u.group || 'Прочее';
+  if (!groups.has(g)) groups.set(g, []);
+  groups.get(g).push(o);
+  if (u.option && options.has(u.option)) options.get(u.option).parts.push(o);
+  colliders.push(o);
+  o.castShadow = o.receiveShadow = true;
+  o.visible = groupOn.get(g) !== false && variantOk(o);
+}
+function unregisterMesh(o) {
+  const u = dataOf(o), drop = (arr) => { const i = arr ? arr.indexOf(o) : -1; if (i >= 0) arr.splice(i, 1); };
+  drop(groups.get(u.group || 'Прочее'));
+  if (u.option && options.has(u.option)) drop(options.get(u.option).parts);
+  drop(colliders);
+  if (o.parent) o.parent.remove(o);
+}
+function initSlats(root) {
+  const found = [];
+  root.traverse((o) => { if (o.isMesh && dataOf(o).slat) found.push(o); });
+  for (const o of found) {
+    const u = dataOf(o), sp = typeof u.slat === 'string' ? JSON.parse(u.slat) : u.slat;
+    const key = u.id + ':' + sp.line;
+    if (!slatLines.has(key)) {
+      const geom = o.geometry.clone(); geom.computeBoundingBox();
+      const c = geom.boundingBox.getCenter(new THREE.Vector3());
+      geom.translate(-c.x, -c.y, -c.z);                    // ламель по центру → масштаб по толщине вокруг центра
+      slatLines.set(key, { sp, geom, material: o.material, data: { ...u }, meshes: [] });
+    }
+    slatSpec = slatSpec || sp;
+    unregisterMesh(o);
+  }
+  if (!slatSpec) return;
+  slatRoot = root;
+  let t = slatSpec.size;
+  try { const v = Number(localStorage.getItem('apt205.slat_size')); if (v) t = v; } catch (e) {}
+  setSlatSize(t);
+}
+function setSlatSize(t) {
+  if (!slatSpec) return;
+  t = Math.min(slatSpec.max, Math.max(slatSpec.min, t));
+  slatSize = t;
+  for (const L of slatLines.values()) {
+    for (const m of L.meshes) unregisterMesh(m);
+    L.meshes = [];
+    const { sp } = L, k = t / sp.size;
+    for (const [x0, y0, x1, y1] of slatRects(sp.x, sp.y, sp.cover, t)) {
+      const m = new THREE.Mesh(L.geom, L.material);
+      m.userData = { ...L.data };
+      m.position.set((x0 + x1) / 2 * MM, (sp.z0 + sp.z1) / 2 * MM, -(y0 + y1) / 2 * MM);
+      m.scale.set(k, 1, k);
+      slatRoot.add(m); m.updateMatrixWorld(true);
+      L.meshes.push(m); registerMesh(m);
+    }
+  }
+  colliderBoxes = null;                                    // габариты препятствий пересчитать
+  updateFollow();
+  try { localStorage.setItem('apt205.slat_size', String(t)); } catch (e) {}
+}
+// ── привязка (follow): предмет едет по x вслед за восточным краем видимых деталей других предметов ─────────
+// follow_anchor — тот же край при вариантах по умолчанию (мм, build_3d.py: follow_anchor); сдвиг = край сейчас − он
+const followers = [];                                      // {node, x0, ids, anchor}
+function initFollow(root) {
+  const seen = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const node = (o.userData && o.userData.kind) ? o : o.parent, u = node.userData;
+    if (!u.follow || seen.has(node)) return;
+    seen.add(node);
+    followers.push({ node, x0: node.position.x, ids: String(u.follow).split(','), anchor: Number(u.follow_anchor) });
+  });
+  window.apt205.followers = followers;                     // для отладки из консоли
+  updateFollow();
+}
+function updateFollow() {
+  if (!followers.length) return;
+  const edge = new Map();                                  // список id → восточный край сейчас (м)
+  for (const f of followers) {
+    const key = f.ids.join(',');
+    if (!edge.has(key)) {
+      let x = -Infinity;
+      for (const m of colliders) {
+        const u = dataOf(m);
+        if (f.ids.includes(u.id) && variantOk(m)) x = Math.max(x, new THREE.Box3().setFromObject(m).max.x);
+      }
+      edge.set(key, x);
+    }
+    const x = edge.get(key);
+    f.node.position.x = f.x0 + (isFinite(x) ? x - f.anchor * MM : 0);
+    f.node.updateMatrixWorld(true);
+  }
+  colliderBoxes = null;                                    // габариты препятствий пересчитать
+}
+function addSlatSlider(box) {                              // под переключателем «Перегородка»
+  const lab = document.createElement('label');
+  lab.className = 'opt-choice';
+  lab.innerHTML = `Ламели <input type="range" min="${slatSpec.min}" max="${slatSpec.max}" step="${slatSpec.step}"
+    value="${slatSize}" style="flex:1"> <span class="slat-v"></span>`;
+  const out = lab.querySelector('.slat-v'), inp = lab.querySelector('input');
+  const show = () => { out.textContent = `${slatSize / 10} см`; };
+  inp.addEventListener('input', () => { setSlatSize(Number(inp.value)); show(); });
+  show(); box.appendChild(lab);
+  const note = document.createElement('div');
+  note.className = 'opt-choice opt-note'; note.textContent = 'толщина = зазор между ламелями';
+  box.appendChild(note);
+}
 
 // ── зеркала: материал M_mirror → настоящее отражение (Reflector) на наружной грани ──
 let mirrorEnv = null;                                      // окружение для зеркал (работает в любом браузере)
@@ -180,11 +312,12 @@ function setLight(m) {
 
 // ── интерфейс ──────────────────────────────────────────
 function setVisible(name, on) { groupOn.set(name, on); for (const m of groups.get(name) || []) m.visible = on && variantOk(m); }
-function setOption(id, on) {
+function setOption(id, value) {           // value: true|false (галочка) или id варианта (выбор)
   const opt = options.get(id); if (!opt) return;
-  opt.on = on;
+  opt.value = value;
   for (const m of opt.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
-  try { localStorage.setItem('apt205.opt.' + id, on ? '1' : '0'); } catch (e) {}
+  updateFollow();
+  try { localStorage.setItem('apt205.opt.' + id, opt.choices ? value : (value ? '1' : '0')); } catch (e) {}
 }
 
 function buildUI() {
@@ -197,15 +330,31 @@ function buildUI() {
     box.appendChild(lab);
     lab.querySelector('input').addEventListener('change', (e) => setVisible(n, e.target.checked));
   }
-  const obox = document.getElementById('options');          // варианты: галочка на каждый (состояние запоминается)
+  const obox = document.getElementById('options');          // варианты: галочка или переключатель (состояние запоминается)
   for (const [id, opt] of options) {
-    let on = opt.on;
-    try { const v = localStorage.getItem('apt205.opt.' + id); if (v !== null) on = v === '1'; } catch (e) {}
-    const lab = document.createElement('label');
-    lab.innerHTML = `<input type="checkbox" id="o-${id}"${on ? ' checked' : ''}> ${opt.label}`;
-    obox.appendChild(lab);
-    lab.querySelector('input').addEventListener('change', (e) => setOption(id, e.target.checked));
-    setOption(id, on);
+    let v = opt.value, saved = null;
+    try { saved = localStorage.getItem('apt205.opt.' + id); } catch (e) {}
+    if (opt.choices) {
+      if (saved !== null && opt.choices.some(([c]) => c === saved)) v = saved;
+      const title = document.createElement('div');
+      title.className = 'opt-title'; title.textContent = opt.label;
+      obox.appendChild(title);
+      for (const [c, cl] of opt.choices) {
+        const lab = document.createElement('label');
+        lab.className = 'opt-choice';
+        lab.innerHTML = `<input type="radio" name="o-${id}" value="${c}"${c === v ? ' checked' : ''}> ${cl}`;
+        obox.appendChild(lab);
+        lab.querySelector('input').addEventListener('change', (e) => { if (e.target.checked) setOption(id, c); });
+      }
+      if (slatSpec && opt.parts.some((m) => dataOf(m).slat)) addSlatSlider(obox);
+    } else {
+      if (saved !== null) v = saved === '1';
+      const lab = document.createElement('label');
+      lab.innerHTML = `<input type="checkbox" id="o-${id}"${v ? ' checked' : ''}> ${opt.label}`;
+      obox.appendChild(lab);
+      lab.querySelector('input').addEventListener('change', (e) => setOption(id, e.target.checked));
+    }
+    setOption(id, v);
   }
   document.getElementById('options-h').style.display = options.size ? '' : 'none';
   const list = document.getElementById('rooms');

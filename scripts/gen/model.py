@@ -80,6 +80,11 @@ def load_model() -> Model:
     fin, p5 = _load("50_finish.yaml")
     ap, p6 = _load("45_appliances.yaml") if (MODEL_DIR / "45_appliances.yaml").exists() else ({}, None)
     errors = []
+    for f in fu.get("furniture", []) or []:
+        if "slats" in f:
+            expand_slats(f, errors)
+        if "seats" in f:
+            expand_seats(f, errors)
 
     walls = {}
     for w in shell.get("walls", []):
@@ -198,19 +203,53 @@ def load_model() -> Model:
             if rid not in rooms: errors.append(f"плинтус: exclude_rooms — нет помещения {rid}")
 
     wall_union = unary_union([w.poly for w in walls.values()])
+    seen_opts = {}   # общий переключатель у нескольких предметов (диван + перегородка) — описание должно совпадать
     for f in (fu.get("furniture", []) or []) + (ap.get("appliances", []) or []):
         fid = f.get("id")
+        if f.get("collide", True) not in (True, False):
+            errors.append(f"мебель {fid}: collide должен быть true|false")
+        fw = f.get("follow")
+        if fw is not None:
+            ids = {g.get("id") for g in (fu.get("furniture", []) or [])}
+            if f not in (fu.get("furniture", []) or []) or not (isinstance(fw, list) and fw and all(x in ids and x != fid for x in fw)):
+                errors.append(f"мебель {fid}: follow — список id других предметов мебели")
         opt = f.get("option")
-        if opt is not None and not (isinstance(opt, dict) and opt.get("id") and isinstance(opt.get("default", False), bool)):
-            errors.append(f"мебель {fid}: option должен быть {{id, label, default: true|false}}")
+        if isinstance(opt, dict) and opt.get("id"):
+            first = seen_opts.setdefault(opt["id"], (fid, opt))
+            if first[1] != opt:
+                errors.append(f"мебель {fid}: option {opt['id']} не совпадает с тем же option у {first[0]} (используйте якорь YAML)")
+        choice_ids = [c.get("id") for c in opt["choices"] if isinstance(c, dict)] \
+            if isinstance(opt, dict) and isinstance(opt.get("choices"), list) else None
+        if opt is not None and choice_ids is not None:
+            if not (opt.get("id") and len(choice_ids) >= 2 and all(choice_ids) and len(set(choice_ids)) == len(choice_ids)
+                    and opt.get("default") in choice_ids):
+                errors.append(f"мебель {fid}: option с choices должен быть {{id, label, choices: [{{id, label}}, …] (≥2, id разные), "
+                              f"default: id одного из choices}}")
+        elif opt is not None and not (isinstance(opt, dict) and opt.get("id") and isinstance(opt.get("default", False), bool)):
+            errors.append(f"мебель {fid}: option должен быть {{id, label, default: true|false}} или с choices")
         for part in f.get("parts", []):
-            if "when" in part and (opt is None or not isinstance(part["when"], bool)):
-                errors.append(f"мебель {fid}/{part.get('name')}: when (true|false) — только у предмета с option")
+            if "when" in part:
+                w = part["when"]
+                if opt is None:
+                    errors.append(f"мебель {fid}/{part.get('name')}: when — только у предмета с option")
+                elif choice_ids is not None:
+                    ws = w if isinstance(w, list) else [w]
+                    if not ws or any(x not in choice_ids for x in ws):
+                        errors.append(f"мебель {fid}/{part.get('name')}: when — id варианта или список id из {choice_ids}")
+                elif not isinstance(w, bool):
+                    errors.append(f"мебель {fid}/{part.get('name')}: when должен быть true|false")
             r = part.get("rect")
             if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
                 errors.append(f"мебель {fid}/{part.get('name')}: rect должен быть [x0, y0, x1, y1]"); continue
+            dr = part.get("drape")
+            if dr is not None and not (isinstance(dr, dict) and all(isinstance(dr.get(k), (int, float)) and dr[k] > 0
+                                                                   for k in ("pitch", "thickness"))
+                                       and dr["thickness"] < min(r[2] - r[0], r[3] - r[1])):
+                errors.append(f"мебель {fid}/{part.get('name')}: drape = {{pitch > 0, thickness > 0 и меньше толщины rect}}")
             if part.get("cylinder") not in (None, "x", "y", "z"):
                 errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
+            if part.get("stadium") and not part.get("cylinder"):
+                errors.append(f"мебель {fid}/{part.get('name')}: stadium — только вместе с cylinder")
             if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(box(*r)):
                 errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
             if box(*r).intersection(wall_union).area > 100:
@@ -225,9 +264,92 @@ def load_model() -> Model:
                  bi.get("skirting"))
 
 
+def slat_rects(x: float, y: float, cover: float, size: float) -> list:
+    """Ламели линии перегородки: квадрат size × size, зазор = size; от y сначала зазор, потом ламели по +y,
+    пока последняя не закроет cover. Та же формула — в просмотрщике (scripts/web/viewer.js: slatRects)."""
+    rects, i = [], 0
+    while True:
+        y0 = y + size + 2 * size * i
+        rects.append([x, y0, x + size, y0 + size])
+        if y0 + size >= y + cover:
+            return rects
+        i += 1
+
+
+def expand_slats(f: dict, errors: list) -> None:
+    """Параметрическая перегородка (поле slats предмета) → детали-ламели при толщине slats.size.
+    В каждой детали — slat: параметры её линии (для пересчёта толщины в просмотрщике)."""
+    sl, fid = f["slats"], f.get("id")
+    keys = ("size", "min", "max", "step", "z0", "z1")
+    if not (isinstance(sl, dict) and all(isinstance(sl.get(k), (int, float)) for k in keys)
+            and 0 < sl["min"] <= sl["size"] <= sl["max"] and sl["step"] > 0 and sl["z1"] > sl["z0"]
+            and sl.get("material") and isinstance(sl.get("lines"), list) and sl["lines"]):
+        errors.append(f"мебель {fid}: slats = {{size, min ≤ size ≤ max, step > 0, z0 < z1, material, lines: [...]}}")
+        return
+    parts = list(f.get("parts", []) or [])
+    for k, ln in enumerate(sl["lines"]):
+        if not (isinstance(ln, dict) and all(isinstance(ln.get(c), (int, float)) for c in ("x", "y", "cover"))
+                and ln["cover"] > 0):
+            errors.append(f"мебель {fid}: slats.lines[{k}] = {{x, y, cover > 0, when?}}"); continue
+        meta = {"line": k, "x": ln["x"], "y": ln["y"], "cover": ln["cover"],
+                **{c: sl[c] for c in keys}}
+        for i, r in enumerate(slat_rects(ln["x"], ln["y"], ln["cover"], sl["size"])):
+            part = {"name": f"Ламель_{ln.get('when', k)}_{i + 1:02d}", "rect": r, "z0": sl["z0"], "z1": sl["z1"],
+                    "material": sl["material"], "slat": meta}
+            if "when" in ln:
+                part["when"] = ln["when"]
+            parts.append(part)
+    f["parts"] = parts
+
+
+SEAT_FACES = {   # куда смотрит сидящий → (lx, ly) шаблона в смещение от точки at (шаблон смотрит на −y)
+    "s": lambda lx, ly: (lx, ly), "n": lambda lx, ly: (-lx, -ly),
+    "w": lambda lx, ly: (ly, -lx), "e": lambda lx, ly: (-ly, lx)}
+
+
+def expand_seats(f: dict, errors: list) -> None:
+    """Одинаковые предметы в нескольких местах (стулья): поле seats предмета → детали.
+    seats.template — детали в своих координатах: x поперёк (−w/2…w/2), y от переднего края (0) назад, лицом к −y;
+    seats.places — [{at: [x, y] — середина переднего края, face: n|s|e|w — куда смотрит сидящий, when?}]."""
+    st, fid = f["seats"], f.get("id")
+    tpl, places = (st or {}).get("template"), (st or {}).get("places")
+    if not (isinstance(tpl, list) and tpl and isinstance(places, list) and places):
+        errors.append(f"мебель {fid}: seats = {{template: [детали], places: [{{at: [x, y], face, when?}}]}}"); return
+    parts = list(f.get("parts", []) or [])
+    for k, pl in enumerate(places, 1):
+        at, face = (pl or {}).get("at"), (pl or {}).get("face")
+        if not (isinstance(at, list) and len(at) == 2 and face in SEAT_FACES):
+            errors.append(f"мебель {fid}: seats.places[{k - 1}] = {{at: [x, y], face: n|s|e|w, when?}}"); continue
+        rot = SEAT_FACES[face]
+        for t in tpl:
+            r = t.get("rect")
+            if not (isinstance(r, list) and len(r) == 4):
+                errors.append(f"мебель {fid}: seats.template/{t.get('name')}: rect = [x0, y0, x1, y1]"); continue
+            a, b = rot(r[0], r[1]), rot(r[2], r[3])
+            part = {**t, "name": f"{pl.get('name', f'Стул{k}')}_{t.get('name', '')}",
+                    "rect": [at[0] + min(a[0], b[0]), at[1] + min(a[1], b[1]),
+                             at[0] + max(a[0], b[0]), at[1] + max(a[1], b[1])]}
+            if "when" in pl:
+                part["when"] = pl["when"]
+            parts.append(part)
+    f["parts"] = parts
+
+
+def part_when(part: dict):
+    """`when` of a part as a list of choice ids (choice option) or a bool (checkbox option); None = always shown."""
+    w = part.get("when")
+    return [w] if isinstance(w, str) else w
+
+
 def in_default_variant(item: dict, part: dict) -> bool:
-    """Part shown in the default variant of its item (option.default); parts without `when` are always shown."""
-    return "when" not in part or part["when"] == bool((item.get("option") or {}).get("default", False))
+    """Part shown in the default variant of its item (option.default); parts without `when` are always shown.
+    Checkbox option: when true|false == default. Choice option (choices): default ∈ when (id or list of ids)."""
+    if "when" not in part:
+        return True
+    opt = item.get("option") or {}
+    if "choices" in opt:
+        return opt.get("default") in part_when(part)
+    return part["when"] == bool(opt.get("default", False))
 
 
 def walls_by_type(m: Model, cut=True):

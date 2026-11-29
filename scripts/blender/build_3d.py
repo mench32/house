@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "25"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "30"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -498,20 +498,37 @@ def rounded_box(name, rect, z0, z1, rnd, coll, props=None):
     return _finish_obj(name, bm, coll, props)
 
 
-def cylinder(name, rect, z0, z1, axis, coll, props=None, segments=48):
+def _section(ru, rv, segments, stadium):
+    """Сечение цилиндра (точки (du, dv) от центра, против часовой): эллипс, вписанный в 2ru × 2rv, или
+    stadium — «стадион»: полукруги радиуса min(ru, rv) на концах длинной стороны + прямые между ними."""
+    if not stadium:
+        return [(ru * math.cos(2 * math.pi * k / segments), rv * math.sin(2 * math.pi * k / segments))
+                for k in range(segments)]
+    r = min(ru, rv); h = max(ru, rv) - r; half = segments // 2
+    pts = []
+    for side, base in ((1, -math.pi / 2), (-1, math.pi / 2)):   # правый полукруг, затем левый
+        for k in range(half + 1):
+            t = base + math.pi * k / half
+            pts.append((side * h + r * math.cos(t), r * math.sin(t)))
+    return pts if ru >= rv else [(-dv, du) for du, dv in pts]
+
+
+def cylinder(name, rect, z0, z1, axis, coll, props=None, segments=48, stadium=False):
     """Cylinder (elliptic if the box is not square across the axis) inscribed in box rect × [z0, z1].
-    axis = x | y | z — direction of the cylinder axis (e.g. a round door on a west/east-facing front → x)."""
+    axis = x | y | z — direction of the cylinder axis (e.g. a round door on a west/east-facing front → x).
+    stadium — вместо эллипса «стадион» (раздвинутая круглая столешница: полукруги + вставка)."""
     x0, y0, x1, y1 = rect
     lo, hi = (x0, y0, z0), (x1, y1, z1)
     a = "xyz".index(axis); u, v = [i for i in range(3) if i != a]
     c = [(lo[i] + hi[i]) / 2 for i in range(3)]; ru, rv = (hi[u] - lo[u]) / 2, (hi[v] - lo[v]) / 2
+    sec = _section(ru, rv, segments, stadium); segments = len(sec)
     bm = bmesh.new()
     rings = []
     for end in (lo[a], hi[a]):
         ring = []
-        for k in range(segments):
-            t = 2 * math.pi * k / segments; p = [0.0, 0.0, 0.0]
-            p[a] = end; p[u] = c[u] + ru * math.cos(t); p[v] = c[v] + rv * math.sin(t)
+        for du, dv in sec:
+            p = [0.0, 0.0, 0.0]
+            p[a] = end; p[u] = c[u] + du; p[v] = c[v] + dv
             ring.append(bm.verts.new(tuple(q * S for q in p)))
         rings.append(ring)
     b, t_ = rings
@@ -523,23 +540,81 @@ def cylinder(name, rect, z0, z1, axis, coll, props=None, segments=48):
     return _finish_obj(name, bm, coll, props)
 
 
+def drape(name, rect, z0, z1, pitch, thickness, coll, props=None, seg=12):
+    """Ткань со складками (шторы): волна вдоль длинной стороны rect, глубина волны = короткая сторона − thickness.
+    Средняя линия: c + A·sin(2π·n·s/L), n = round(L / pitch) волн; полотно толщиной thickness — замкнутая оболочка."""
+    x0, y0, x1, y1 = rect
+    along_y = (y1 - y0) >= (x1 - x0)
+    L = (y1 - y0) if along_y else (x1 - x0)
+    lo = y0 if along_y else x0
+    c = (x0 + x1) / 2 if along_y else (y0 + y1) / 2
+    A = ((x1 - x0) if along_y else (y1 - y0)) / 2 - thickness / 2
+    n = max(1, round(L / pitch)); N = n * seg
+    P = lambda s, d, z: ((c + d, lo + s, z) if along_y else (lo + s, c + d, z))
+    bm = bmesh.new(); rows = []
+    for i in range(N + 1):
+        s = L * i / N; m = A * math.sin(2 * math.pi * n * s / L)
+        rows.append([bm.verts.new(tuple(q * S for q in P(s, m + side * thickness / 2, z)))
+                     for side in (-1, 1) for z in (z0, z1)])      # [back-bottom, back-top, front-bottom, front-top]
+    for a_, b_ in zip(rows, rows[1:]):
+        for f in ((a_[0], b_[0], b_[1], a_[1]), (a_[2], a_[3], b_[3], b_[2]),   # две стороны полотна
+                  (a_[1], b_[1], b_[3], a_[3]), (a_[0], a_[2], b_[2], b_[0])):  # верхняя и нижняя кромки
+            bm.faces.new(f).smooth = True
+    for r in (rows[0], rows[-1]):
+        bm.faces.new((r[0], r[1], r[3], r[2]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish_obj(name, bm, coll, props)
+
+
+def in_default_variant(item, part):
+    """Как scripts/gen/model.py:in_default_variant (тут без shapely): деталь видна в варианте по умолчанию."""
+    if "when" not in part:
+        return True
+    opt = item.get("option") or {}
+    if "choices" in opt:
+        w = part["when"] if isinstance(part["when"], list) else [part["when"]]
+        return opt.get("default") in w
+    return bool(part["when"]) == bool(opt.get("default", False))
+
+
+def follow_anchor(data, ids):
+    """Восточный край (max x, мм) деталей предметов ids в вариантах по умолчанию — от него отсчитана позиция в YAML."""
+    return max(p["rect"][2] for g in data if g["id"] in ids for p in g.get("parts", []) if in_default_variant(g, p))
+
+
 def build_furniture(root, data, group="Мебель"):
     coll = get_coll(group, root)
     for f in data:
+        follow = {"follow": ",".join(f["follow"]), "follow_anchor": follow_anchor(data, f["follow"])} if f.get("follow") else {}
         for k, part in enumerate(f.get("parts", [])):
-            if part.get("cylinder"):
-                make = lambda n, o, h, a, b, c, p, ax=part["cylinder"]: cylinder(n, part["rect"], a, b, ax, c, p)
+            if part.get("drape"):
+                make = lambda n, o, h, a, b, c, p, d=part["drape"]: drape(n, part["rect"], a, b, d["pitch"], d["thickness"], c, p)
+            elif part.get("cylinder"):
+                make = lambda n, o, h, a, b, c, p, ax=part["cylinder"], st=bool(part.get("stadium")): cylinder(
+                    n, part["rect"], a, b, ax, c, p, stadium=st)
             else:
                 make = (lambda n, o, h, a, b, c, p, rnd=part["round"]: rounded_box(n, part["rect"], a, b, rnd, c, p)) \
                     if part.get("round") else prism
             props = {"kind": "furniture", "id": f["id"], "part": part.get("name", ""), "material": part.get("material", ""),
                      "desc": f.get("desc", "")}
             opt = f.get("option")
-            if opt and "when" in part:     # вариант: галочка в просмотрщике (option_*), деталь видна при галочке == when
+            if opt and "when" in part and "choices" in opt:
+                # вариант-выбор: переключатель в просмотрщике; when — id вариантов через запятую,
+                # option_choices — «id=подпись» через «|» (строки: custom properties Blender → glTF extras)
+                w = part["when"] if isinstance(part["when"], list) else [part["when"]]
+                props.update(option=opt["id"], option_label=opt.get("label", opt["id"]), option_default=opt["default"],
+                             option_choices="|".join(f"{c['id']}={c.get('label', c['id'])}" for c in opt["choices"]),
+                             when=",".join(w))
+            elif opt and "when" in part:   # вариант: галочка в просмотрщике (option_*), деталь видна при галочке == when
                 props.update(option=opt["id"], option_label=opt.get("label", opt["id"]),
                              option_default=int(bool(opt.get("default", False))), when=int(bool(part["when"])))
+            props.update(follow)           # едет по x вслед за восточным краем предметов follow (просмотрщик)
+            if f.get("collide") is False:  # шторы: в режиме «Ходить» не препятствие
+                props.update(soft=1)
+            if part.get("slat"):           # ламель параметрической перегородки: просмотрщик пересчитывает толщину
+                props.update(slat=part["slat"])
             ob = make(f"{f['id']}_{part.get('name', k + 1)}", _rect(*part["rect"]), [], part["z0"], part["z1"], coll, props)
-            if opt and "when" in part and bool(part["when"]) != bool(opt.get("default", False)):
+            if not in_default_variant(f, part):
                 ob.hide_render = True; ob.hide_set(True)   # не вариант по умолчанию → не в рендерах (в .glb уходит)
 
 
