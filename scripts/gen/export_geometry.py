@@ -121,7 +121,7 @@ def export_geometry(m: Model, path: pathlib.Path):
             "wall_thickness": w.thickness, "start": [round(v, 1) for v in P0], "dir": [round(v, 6) for v in d],
             "normal": [round(v, 6) for v in n],
             "glass": o.glass, "leaf": o.leaf, "leaf_angle": o.leaf_angle, "slide": o.slide, "reveal": o.reveal,
-            "windowsill": o.windowsill, "sash": o.sash,
+            "windowsill": o.windowsill, "sash": o.sash, "handle": o.handle, "transoms": o.transoms,
             # floor inside door openings (seamless tile between rooms; a step if the floors differ)
             "threshold": _threshold(m, o, w, floor) if o.sill == 0 else [],
             "footprint": _rings(o.seg.buffer(w.thickness / 2, cap_style="flat", join_style="mitre")),

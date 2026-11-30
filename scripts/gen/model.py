@@ -36,6 +36,8 @@ class Opening:
     reveal: dict = None              # {side: left|right, depth: mm} — frame set back from that wall face
     windowsill: dict = None          # {protrude, ears, thickness: mm} — board under a recessed window (reveal side)
     sash: dict = None                # {panels: 2, open: 0…1} — sliding window sashes on two tracks
+    handle: dict = None              # {type: lever|pull, height, length: mm} — black door hardware + keyhole rose below
+    transoms: int = 0                # glazed swing leaf: horizontal sash bars splitting the glass into equal panes
     cut: Polygon = None              # footprint through the whole wall thickness
     seg: LineString = None           # opening segment on the wall axis
 
@@ -119,11 +121,15 @@ def load_model() -> Model:
                     o.get("hinge"), o.get("swing"), o.get("desc", ""), o.get("src", "plan"), o.get("assumed", []),
                     bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), reveal=o.get("reveal"),
                     leaf_angle=float(o.get("leaf_angle", 90)), windowsill=o.get("windowsill"),
-                    sash=o.get("sash"))
+                    sash=o.get("sash"), handle=o.get("handle"), transoms=o.get("transoms", 0))
         if O.leaf not in ("open", "closed", "none"):
             errors.append(f"проём {oid}: leaf должно быть open / closed / none"); continue
         if not 0 < O.leaf_angle <= 180:
             errors.append(f"проём {oid}: leaf_angle должен быть 0…180 (градусы)"); continue
+        if not (isinstance(O.transoms, int) and not isinstance(O.transoms, bool) and 0 <= O.transoms <= 5):
+            errors.append(f"проём {oid}: transoms — целое 0…5"); continue
+        if O.transoms and not (t in ("door", "door_entrance") and O.glass and O.leaf != "none"):
+            errors.append(f"проём {oid}: transoms только у стеклянной распашной двери с полотном"); continue
         if O.slide is not None and (O.slide.get("side") not in ("left", "right") or O.slide.get("to") not in ("start", "end")):
             errors.append(f"проём {oid}: slide нужно {{side: left|right, to: start|end}}"); continue
         rv = O.reveal
@@ -142,9 +148,20 @@ def load_model() -> Model:
         sh = O.sash
         if sh is not None:
             sh = {"panels": 2, "open": 0, **sh}
-            if t != "window" or sh["panels"] != 2 or not isinstance(sh["open"], (int, float)) or not 0 <= sh["open"] <= 1:
-                errors.append(f"проём {oid}: sash только у окон: {{panels: 2, open: 0…1}}"); continue
+            if not (t == "window" or t == "door_sliding" and O.glass) or sh["panels"] != 2 \
+                    or not isinstance(sh["open"], (int, float)) or not 0 <= sh["open"] <= 1:
+                errors.append(f"проём {oid}: sash только у окон и стеклянных door_sliding: {{panels: 2, open: 0…1}}"); continue
             O.sash = {"panels": 2, "open": float(sh["open"])}
+        hd = O.handle
+        if hd is not None:
+            hd = {"type": hd} if isinstance(hd, str) else dict(hd)
+            hd = {"height": 1000, "length": 250, **hd}
+            ok = (hd["type"] == "lever" and t in ("door", "door_entrance") and O.leaf != "none") \
+                or (hd["type"] == "pull" and t == "door_sliding" and O.slide is not None and not O.glass)
+            if not ok or not 300 <= float(hd["height"]) <= O.height - 300 or not 80 <= float(hd["length"]) <= 1000:
+                errors.append(f"проём {oid}: handle — lever (распашная дверь с полотном) или pull (купе): "
+                              f"{{type, height: 300…высота−300, length: 80…1000}}"); continue
+            O.handle = {"type": hd["type"], "height": float(hd["height"]), "length": float(hd["length"])}
         O.seg = substring(W.axis, s0, s1)
         O.cut = O.seg.buffer(W.thickness / 2 + 1, cap_style="flat", join_style="mitre")
         openings[oid] = O
@@ -227,6 +244,15 @@ def load_model() -> Model:
                               f"default: id одного из choices}}")
         elif opt is not None and not (isinstance(opt, dict) and opt.get("id") and isinstance(opt.get("default", False), bool)):
             errors.append(f"мебель {fid}: option должен быть {{id, label, default: true|false}} или с choices")
+        if isinstance(opt, dict) and not isinstance(opt.get("click", True), bool):
+            errors.append(f"мебель {fid}: option.click должен быть true|false")
+        leaves = {}                                  # дверца → её положения: нужны оба (closed и open)
+        for part in f.get("parts", []):
+            if isinstance(part.get("door"), str):
+                leaves.setdefault(part["door"], set()).add(part.get("state"))
+        for k, sts in leaves.items():
+            if not {"closed", "open"} <= sts:
+                errors.append(f"мебель {fid}: у дверцы door: {k} нужны детали и state: closed, и state: open")
         for part in f.get("parts", []):
             if "when" in part:
                 w = part["when"]
@@ -238,6 +264,14 @@ def load_model() -> Model:
                         errors.append(f"мебель {fid}/{part.get('name')}: when — id варианта или список id из {choice_ids}")
                 elif not isinstance(w, bool):
                     errors.append(f"мебель {fid}/{part.get('name')}: when должен быть true|false")
+            if "click" in part:              # клик в просмотрщике: {текущий вариант: следующий} (только у выбора choices)
+                c = part["click"]
+                if choice_ids is None or not (isinstance(c, dict) and c and all(
+                        k in choice_ids and v in choice_ids and k in (part_when(part) or []) for k, v in c.items())):
+                    errors.append(f"мебель {fid}/{part.get('name')}: click = {{вариант из when: вариант из {choice_ids}}}")
+            if ("door" in part) != ("state" in part) or ("door" in part and not (
+                    isinstance(part["door"], str) and part["door"] and part["state"] in ("closed", "open"))):
+                errors.append(f"мебель {fid}/{part.get('name')}: door: <ключ> и state: closed | open — только вместе")
             r = part.get("rect")
             if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
                 errors.append(f"мебель {fid}/{part.get('name')}: rect должен быть [x0, y0, x1, y1]"); continue
@@ -250,6 +284,12 @@ def load_model() -> Model:
                 errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
             if part.get("stadium") and not part.get("cylinder"):
                 errors.append(f"мебель {fid}/{part.get('name')}: stadium — только вместе с cylinder")
+            lv = part.get("louver")              # дверца-жалюзи: рамка + наклонные ламели (только 3D)
+            if lv is not None and not (isinstance(lv, dict) and lv.get("face") in ("e", "w", "n", "s")
+                                       and all(isinstance(lv.get(k), (int, float)) and lv[k] > 0
+                                               for k in ("stile", "rail", "pitch", "blade", "angle"))
+                                       and lv["angle"] < 90):
+                errors.append(f"мебель {fid}/{part.get('name')}: louver = {{face: e|w|n|s, stile, rail, pitch, blade > 0, angle 0…90}}")
             if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(box(*r)):
                 errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
             if box(*r).intersection(wall_union).area > 100:
@@ -343,7 +383,10 @@ def part_when(part: dict):
 
 def in_default_variant(item: dict, part: dict) -> bool:
     """Part shown in the default variant of its item (option.default); parts without `when` are always shown.
-    Checkbox option: when true|false == default. Choice option (choices): default ∈ when (id or list of ids)."""
+    Checkbox option: when true|false == default. Choice option (choices): default ∈ when (id or list of ids).
+    Door parts (door + state): shown by default only closed."""
+    if part.get("state") == "open":
+        return False
     if "when" not in part:
         return True
     opt = item.get("option") or {}

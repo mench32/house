@@ -29,6 +29,8 @@
           color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; white-space: nowrap; }
   #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
            background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.4); display: none; pointer-events: none; }
+  #cross.act { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: transparent;          /* прицел на двери / окне */
+           border: 2px solid rgba(255,255,255,.95); box-shadow: 0 0 0 1px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.45); }
   #toggle { display: none; }
   /* сенсорное управление в режиме «Ходить»: джойстик слева внизу, взгляд — пальцем по экрану */
   #joy { position: absolute; left: calc(24px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom));

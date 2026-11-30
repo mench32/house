@@ -54,6 +54,8 @@ const options = new Map();     // варианты: id → {label, value, choice
                                //   галочка (choices null): value true|false, деталь видна, если value == userData.when
                                //   выбор (choices [[id, подпись]…]): value — id, деталь видна, если он в userData.when («a,b»)
 const groupOn = new Map();     // имя группы → включена ли галочка слоя
+const doors = new Map();       // двери и створки: state_key («D2», «WN1:1») → {state: 'open'|'closed', parts: [mesh]}
+const itemOption = new Map();  // id предмета мебели → id его галочки (стол, кушетка): клик по любой детали переключает её
 let center = new THREE.Vector3(), size = 10, mode = 'orbit';
 
 // userData лежит на узле; у стен с двумя материалами меш — дочерний объект узла
@@ -61,13 +63,14 @@ const dataOf = (o) => (o.userData && o.userData.kind) ? o.userData : (o.parent ?
 // деталь подходит к текущему состоянию своей галочки-варианта (без варианта — всегда)
 const variantOk = (o) => {
   const u = dataOf(o), opt = u.option && options.get(u.option);
+  if (u.state_key && doors.has(u.state_key) && doors.get(u.state_key).state !== u.state) return false;   // другое положение двери
   if (!opt) return true;
   return opt.choices ? String(u.when).split(',').includes(opt.value) : opt.value === !!u.when;
 };
 
 // ── загрузка ────────────────────────────────────────────
 new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
-  const root = gltf.scene; scene.add(root);
+  const root = gltf.scene; scene.add(root); modelRoot = root;
   root.traverse((o) => {
     if (!o.isMesh) return;
     const u = dataOf(o);
@@ -81,11 +84,16 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
                                 value: choices ? String(u.option_default) : !!u.option_default });
       }
       options.get(u.option).parts.push(o);
+      if (u.kind === 'furniture' && !u.option_choices && !u.soft && !u.noclick) itemOption.set(u.id, u.option);   // клик по предмету — его галочка
     }
     if ((u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) && !u.soft) colliders.push(o);   // soft — шторы: сквозь них можно пройти
     o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass' && !(o.material && o.material.transparent); o.receiveShadow = true;
     if (u.kind === 'railing_glass' && o.material) { o.material.transparent = true; o.material.depthWrite = false; o.renderOrder = 2; }
-    if (u.kind === 'glass') glassPanes.push(o);
+    if (u.kind === 'glass' && (!u.state || u.state === 'closed')) glassPanes.push(o);   // свет — от стёкол в закрытом положении
+    if (u.state_key) {
+      if (!doors.has(u.state_key)) doors.set(u.state_key, { state: u.state_default || 'closed', parts: [] });
+      doors.get(u.state_key).parts.push(o);
+    }
     if (o.material && o.material.transparent) { o.material.depthWrite = false; o.renderOrder = 2; }
     if (o.material && o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
     if (u.kind === 'floor') {
@@ -105,6 +113,8 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
   initSlats(root);                                         // перегородка: ламели пересчитываются по толщине
   initFollow(root);                                        // стол со стульями едет вслед за диваном и ламелями
   buildUI();
+  for (const k of doors.keys()) setDoor(k, doors.get(k).state);
+  Object.assign(window.apt205, { doors, setDoor, doorAt, toggleDoorAt });   // для отладки из консоли
   // параметры адреса: ?mode=orbit|top|walk&room=WC1
   const qs = new URLSearchParams(location.search);
   setMode(qs.get('mode') || 'orbit');
@@ -310,6 +320,58 @@ function setLight(m) {
   scene.background.set(win ? 0xcfd8e3 : 0xe9ecf1);
 }
 
+// ── двери и окна: клик — открыть / закрыть (два положения, без анимации; сквозь двери можно ходить, как раньше) ──
+function setDoor(key, state) {
+  const d = doors.get(key); if (!d) return;
+  d.state = state;
+  for (const m of d.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
+}
+const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+const pickRay = new THREE.Raycaster();
+// что под точкой экрана (ndc −1…1): ключ двери/створки или null. Берём первое видимое попадание — сквозь стену не кликается
+function doorAt(nx, ny) {
+  if (!modelRoot) return null;
+  pickRay.setFromCamera(new THREE.Vector2(nx, ny), camera);
+  for (const hit of pickRay.intersectObject(modelRoot, true)) {
+    if (!hit.object.isMesh || !shown(hit.object)) continue;
+    const u = dataOf(hit.object);
+    if (u.click && u.option && options.has(u.option)) {    // шторы: клик по полотну — следующий вариант; дверь за ними не нажать
+      const to = String(u.click).split(',').map((t) => t.split('>')).find(([f]) => f === options.get(u.option).value);
+      return to ? 'opt:' + u.option + '=' + to[1] : null;
+    }
+    if (u.kind === 'railing_glass' || u.soft) continue;     // сквозь стекло ограждения и карниз — можно
+    if (u.toggle === 'door') return doors.has(u.id) ? u.id : null;
+    if (u.toggle === 'leaf') return doors.has(u.state_key) ? u.state_key : null;   // дверца мебели (шкаф CAB1)
+    if (u.toggle === 'halves') {                           // створки: половина проёма, куда попали (по оси стены, план в мм)
+      const [sx, sy, dx, dy, w] = String(u.uframe).split(',').map(Number);
+      const along = (hit.point.x / MM - sx) * dx + (-hit.point.z / MM - sy) * dy;
+      const key = u.id + ':' + (along < w / 2 ? 1 : 2);
+      return doors.has(key) ? key : null;
+    }
+    if (u.kind === 'furniture' && itemOption.has(u.id)) return 'opt:' + itemOption.get(u.id);   // стол / кушетка → галочка
+    return null;
+  }
+  return null;
+}
+function toggleDoorAt(nx, ny) {
+  const k = doorAt(nx, ny); if (!k) return false;
+  if (k.startsWith('opt:') && k.includes('=')) {           // выбор (шторы): поставить вариант и отметить радиокнопку
+    const [id, v] = k.slice(4).split('=');
+    setOption(id, v);
+    const el = document.querySelector(`input[name="o-${id}"][value="${v}"]`); if (el) el.checked = true;
+    return true;
+  }
+  if (k.startsWith('opt:')) {                              // как галочка в «Вариантах»: переключить и отметить
+    const id = k.slice(4), v = !options.get(id).value;
+    setOption(id, v);
+    const el = document.getElementById('o-' + id); if (el) el.checked = v;
+    return true;
+  }
+  setDoor(k, doors.get(k).state === 'open' ? 'closed' : 'open');
+  return true;
+}
+let modelRoot = null;
+
 // ── интерфейс ──────────────────────────────────────────
 function setVisible(name, on) { groupOn.set(name, on); for (const m of groups.get(name) || []) m.visible = on && variantOk(m); }
 function setOption(id, value) {           // value: true|false (галочка) или id варианта (выбор)
@@ -385,8 +447,8 @@ function setMode(m) {
     orbit.enabled = false;
     const r = rooms.find((x) => x.name.startsWith('Гостиная')) || rooms[0];
     if (!walk.isLocked) placeIn(r);
-    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · веди пальцем по экрану — смотреть'; }
-    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — быстрее · Esc — выйти';
+    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть'; }
+    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть · Esc — выйти';
     return;
   }
   joyReset();
@@ -396,8 +458,8 @@ function setMode(m) {
   if (m === 'top') camera.position.set(center.x, center.y + size * 1.15, center.z + 0.001);
   else camera.position.set(center.x - size * 0.55, center.y + size * 0.75, center.z + size * 0.7);
   camera.lookAt(center); orbit.update();
-  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать'
-                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать';
+  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть'
+                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери, шкафу, столу, кушетке, шторам — открыть/закрыть';
 }
 function hidePanelOnPhone() { if (innerWidth <= 640) document.getElementById('ui').classList.add('hidden'); }
 
@@ -468,7 +530,32 @@ const applyExposure = () => { renderer.toneMappingExposure = +exp.value; try { l
 exp.addEventListener('input', applyExposure); applyExposure();
 renderer.domElement.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && !walk.isLocked) walk.lock(); });
 walk.addEventListener('lock', () => { cross.style.display = 'block'; });
-walk.addEventListener('unlock', () => { cross.style.display = 'none'; });
+walk.addEventListener('unlock', () => { cross.style.display = 'none'; cross.classList.remove('act'); });
+// мышь захвачена (режим «Ходить»): клик — дверь под прицелом (центр экрана)
+document.addEventListener('mousedown', (e) => { if (walk.isLocked && e.button === 0) toggleDoorAt(0, 0); });
+// остальное (обзор, сверху, телефон): короткое касание / клик без сдвига — дверь под пальцем / курсором
+const tap = { id: null, x: 0, y: 0, t: 0 };
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (walk.isLocked || (mode === 'walk' && e.pointerType === 'mouse') || e.button !== 0) return;   // мышь в «Ходить» — захват
+  tap.id = e.pointerId; tap.x = e.clientX; tap.y = e.clientY; tap.t = performance.now();
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== tap.id) return;
+  tap.id = null;
+  if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8 || performance.now() - tap.t > 500) return;   // вращали / смотрели
+  toggleDoorAt(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+});
+// подсказка: прицел / курсор над дверью (проверка ~8 раз в секунду)
+let hoverT = 0, mouseNdc = null;
+renderer.domElement.addEventListener('pointermove', (e) => {
+  mouseNdc = e.pointerType === 'mouse' ? [e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1] : null;
+});
+renderer.domElement.addEventListener('pointerleave', () => { mouseNdc = null; });
+function updateHover() {
+  const now = performance.now(); if (now - hoverT < 120) return; hoverT = now;
+  if (walk.isLocked) { cross.classList.toggle('act', !!doorAt(0, 0)); return; }
+  renderer.domElement.style.cursor = (mode !== 'walk' && mouseNdc && doorAt(...mouseNdc)) ? 'pointer' : '';
+}
 
 // ── ходьба со столкновениями ───────────────────────────
 const keys = {};
@@ -545,6 +632,7 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mode === 'walk' && (walk.isLocked || TOUCH)) stepWalk(dt);
   if (orbit.enabled) orbit.update();
+  updateHover();
   renderer.render(scene, camera);
 });
 // в режимах обзора сдвигаем картинку вправо, чтобы модель не пряталась под панелью

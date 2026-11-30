@@ -16,7 +16,7 @@
 #   walls.<id> / walls.<type> / walls.*  — стены целиком
 #   floor.<room> / floor.*, ceiling.<room> / ceiling.*
 #   openings.frame, openings.<id>.frame, openings.glass, openings.<id>.glass,
-#   openings.leaf, openings.<id>.leaf (полотна дверей), openings.windowsill / openings.<id>.windowsill, floor.threshold (пол в дверных проёмах), railing
+#   openings.leaf, openings.<id>.leaf (полотна дверей), openings.windowsill / openings.<id>.windowsill, openings.hardware / openings.<id>.hardware (ручки), floor.threshold (пол в дверных проёмах), railing
 #   skirting / skirting.<room> — вертикальные грани плинтуса; skirting.top / skirting.<room>.top — верхняя грань
 #   builtin.body / builtin.front / builtin.<id>.body / builtin.<id>.front (встроенная мебель)
 #   builtin.top (столешницы), builtin.panel (панели на стене: фартук)
@@ -42,6 +42,7 @@ materials:
     src: {color: photo, texture: user_photo, texture_size_mm: assumed}
     # прежний вариант: textures/wood_oak.png (сгенерированный, #C8A27C)
   frame_black: {color: "#111111", roughness: 0.7, src: user}          # «рамы в окнах и балконных дверях чёрные»
+  hardware_black: {color: "#161616", metallic: 0.6, roughness: 0.35, src: user}   # ручки дверей и накладки скважин — чёрные
   windowsill:  {color: "#F2F1EE", roughness: 0.4, src: assumed}       # подоконник: белый полуглянец (цвет — допущение)
   railing:     {color: "#5A5A5A", roughness: 0.5, src: assumed}
   countertop:
@@ -76,6 +77,9 @@ materials:
   mirror:      {color: "#E6EAEC", metallic: 1.0, roughness: 0.02, src: user}   # зеркало (в браузере — живое отражение, подложка серая)
   appliance_steel:  {color: "#3C3E41", roughness: 0.35, src: bosch}   # антрацитовая сталь (Bosch KGN49OCAF)
   appliance_handle: {color: "#2B2C2E", roughness: 0.4, src: assumed}
+  alu_white:        {color: "#F2F2F0", roughness: 0.75, src: user}      # шкаф CAB2 на балконе — алюминий, белый матовый
+  alu_satin:        {color: "#B9BCBF", metallic: 1.0, roughness: 0.45, src: assumed}   # ножки шкафа CAB2 — алюминий (условно)
+  rod_chrome:       {color: "#C9CBCD", metallic: 1.0, roughness: 0.25, src: assumed}   # штанга для плечиков в шкафу CAB1 — хром (условно)
   tv_black:         {color: "#141416", roughness: 0.5, src: user}       # телевизор 55" — чёрный корпус
   tv_screen:        {color: "#07080A", roughness: 0.08, src: assumed}   # экран (выключен), глянцевый
   washer_white:     {color: "#F2F2F0", roughness: 0.3, src: assumed}    # стиральная машина Bosch WGG244ZCGR — белая
@@ -105,6 +109,7 @@ assign:
   openings.D7.frame: frame_black           # кухня → малый балкон
   openings.D7.leaf: frame_black            # створка D7 — чёрная рама со стеклом
   openings.D8.frame: frame_black           # гостиная → большой балкон
+  openings.D8.leaf: frame_black            # створки D8 — чёрный профиль со стеклом
   openings.D2.frame: wood                  # межкомнатные — дерево
   openings.D3.frame: wood
   openings.D4.frame: wood
@@ -113,6 +118,7 @@ assign:
   openings.D1.frame: wood                  # входная — тоже дерево
   openings.leaf: wood                      # полотна всех дверей (межкомнатные и входная)
   openings.glass: glass
+  openings.hardware: hardware_black        # ручки и накладки на замочные скважины всех дверей
   railing: tile                            # бортик балкона — плитка, как пол
   railing.glass: glass                     # стеклянная перегородка над бортиком
   builtin.body: wardrobe_grey              # встроенные шкафы — серые (фото поверхности)

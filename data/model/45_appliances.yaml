@@ -61,3 +61,27 @@ appliances:
       - {name: Корпус,     rect: [9805, -3150, 10395, -2552], z0: 0,   z1: 845, material: washer_white}
       - {name: Люк,        rect: [9759, -3081, 9805, -2621],  z0: 210, z1: 670, material: washer_white, cylinder: x}
       - {name: Люк_стекло, rect: [9755, -3016, 9759, -2686],  z0: 275, z1: 605, material: washer_glass, cylinder: x}
+
+  # Стиральная машина и сушилка на малом техническом балконе — в шкафу CAB2 (см. 40_furniture.yaml), со слов 2026-11-30.
+  #   Стоят на дне шкафа (верх дна 80 при полу балкона −15). Модели не названы — УПРОЩЁННО: белый короб + круглый люк
+  #   (Ø460, центр на 440 от низа машины, выступает на 15 — помещается в передний зазор).
+  #   Та же галочка, что у шкафа (balcony_laundry): прячется и показывается вместе со шкафом.
+  - id: DRYER1
+    desc: "Сушильная машина 85×60×60, белая (упрощённо), в шкафу CAB2 на балконе"
+    room: VER_NE
+    src: {size: user, position: user, door: assumed, color: assumed}
+    option: {id: balcony_laundry, label: "Балкон: шкаф со стиралкой и сушилкой", default: true, click: false}
+    parts:
+      - {name: Корпус,     rect: [8495, -1305, 9095, -705],  z0: 80,  z1: 930, material: washer_white, when: true}
+      - {name: Люк,        rect: [9095, -1235, 9110, -775],  z0: 290, z1: 750, material: washer_white, cylinder: x, when: true}
+      - {name: Люк_стекло, rect: [9110, -1170, 9113, -840],  z0: 355, z1: 685, material: washer_glass, cylinder: x, when: true}
+
+  - id: WASHER2
+    desc: "Стиральная машина 85×60×47, белая (упрощённо), в шкафу CAB2 на балконе"
+    room: VER_NE
+    src: {size: user, position: user, door: assumed, color: assumed}
+    option: {id: balcony_laundry, label: "Балкон: шкаф со стиралкой и сушилкой", default: true, click: false}
+    parts:
+      - {name: Корпус,     rect: [8480, -1975, 8950, -1375], z0: 80,  z1: 930, material: washer_white, when: true}
+      - {name: Люк,        rect: [8950, -1905, 8965, -1445], z0: 290, z1: 750, material: washer_white, cylinder: x, when: true}
+      - {name: Люк_стекло, rect: [8965, -1840, 8968, -1510], z0: 355, z1: 685, material: washer_glass, cylinder: x, when: true}
