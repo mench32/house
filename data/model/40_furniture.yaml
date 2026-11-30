@@ -369,47 +369,132 @@ furniture:
       - {name: Штора_собрана,   rect: [3347, -7280, 3457, -6800], z0: 20, z1: 2805, material: curtain_mustard, drape: {pitch: 40,  thickness: 4}, when: [tulle, open], click: {tulle: closed, open: tulle}}
 
   # Шкаф для стиральной машины и сушилки на малом техническом балконе (со слов 2026-11-30):
-  #   алюминий, белый матовый; на ножках 75 (плинтус 70 — низ шкафа выше плинтуса); у левой (западной) стены, если смотреть
-  #   из двери D7, вплотную к ней (задняя стенка x 8450), и вплотную к дальнему бортику R3 (y −660).
+  #   светло-серый металлик. Короб, закрывающий машины: без ножек, без дна, без задней стенки и без перегородки — машины стоят
+  #   на полу балкона. У левой (западной) стены, если смотреть из двери D7, и вплотную к дальнему бортику R3 (y −660).
   #   Глубина разная (чтобы не мешать двери D7): у бортика отсек сушилки (85×60×60), ближе к двери — стиралки (85×60×47).
-  #   Зазоры внутри (со слов): сушилка — 25 сзади, с боков и спереди; стиралка — 10 сзади, 25 с боков, 20 спереди;
-  #   сверху у обеих 50 (крышка одной высоты). Стенки 20, дверцы-жалюзи 30 — допущения.
-  #   Вдоль стены (с севера): бок 20 | сушилка 25+600+25 | перегородка 20 | стиралка 25+600+25 | бок 20 = 1360 (y −660…−2020),
-  #   до стены кухни остаётся 155. Глубина от стены: сушилка 20+25+600+25 = 670 + дверца 30 → фасад x 9150;
-  #   стиралка 20+10+470+20 = 520 + дверца 30 → фасад x 9000.
-  #   Высоты (пол балкона −15): ножки −15…60, дно 60…80, машины 80…930, +50, крышка 980…1000 (= верх ограждения 1000).
-  #   У каждого отсека две дверцы-жалюзи (ламели 54 под 60°, шаг ~45), петли по краям отсека, открываются наружу на 90°;
-  #   каждая кликом отдельно. Галочка прячет весь шкаф вместе с машинами (WASHER2, DRYER1 — та же галочка).
-  #   Дверь D7 (открыта на 70°) до угла шкафа не достаёт: упрётся только после ~73°.
+  #   Конструкция (со слов): каркас из алюминиевого профиля 20 × 20 (alu_profile) + листы 3 (alu_grey), вставлены в каркас
+  #   вровень с его наружной гранью. Сбоку от машины до профиля 5, до листа 22, до наружной грани 25 (было: зазор 25 + стенка 20).
+  #   Каркас: стойки по углам (задние — перед плинтусом, x 8465…8485; передние — за дверцами), рейки сверху по периметру
+  #   и сзади, снизу — только по бокам (спереди и сзади снизу пусто — машины вкатываются). Листы — бока, торец уступа, крышка.
+  #   Зазоры: сушилка — 50 от стены, стиралка — 20 от стены; с боков 5 до профиля; между машинами 50; спереди до дверцы:
+  #   сушилка 25, стиралка 20; сверху 20 до профиля (верх 875). Дверцы-жалюзи 30 — допущение.
+  #   Вдоль стены (с севера): профиль 20 | 5 + сушилка 600 + 50 + стиралка 600 + 5 | профиль 20 = 1300 (y −660…−1960),
+  #   было 1340; до стены кухни 230. Уступ — по середине зазора между машинами (y −1310), там стойки и короткий лист.
+  #   Глубина от стены: сушилка 50 + 600 + 25 = 675 + дверца 30 → фасад x 9155; стиралка 20 + 470 + 20 = 510 + 30 → x 8990.
+  #   Высоты (пол балкона −15): машины −15…835, +20, рейки 855…875, лист крышки 872…875. Дверцы 10 над полом.
+  #   Итого 1300 × (705 / 540 с дверцами) × 890.
+  #   У каждого отсека две дверцы-жалюзи (ламели 54 под 60°, шаг ~45), петли на передних стойках, открываются наружу на 90°,
+  #   каждая кликом отдельно. Переключатель balcony_laundry: side — этот шкаф (машины WASHER2, DRYER1 — тот же переключатель).
+  #   Дверь D7 (90°) с этим шкафом открывается на 73° (leaf_stop в 20_openings.yaml); полотно коснулось бы
+  #   дверцы стиралки (угол x 8990, y −1957) на 76°, на 73° до неё 28; ручка (1000) выше шкафа (875).
   - id: CAB2
-    desc: "Шкаф алюминиевый белый матовый под стиралку и сушилку, 136×(67/52 + дверцы 3)×101.5, на ножках, дверцы-жалюзи"
+    desc: "Шкаф алюминиевый светло-серый металлик под стиралку и сушилку, 130×(67.5/51 + дверцы 3)×89, каркас из профиля 20×20 + листы 3, без дна и задней стенки, дверцы-жалюзи"
     room: VER_NE
-    src: {size: user, position: user, color: user, panels: assumed, louvers: assumed, legs: assumed}
-    option: {id: balcony_laundry, label: "Балкон: шкаф со стиралкой и сушилкой", default: true, click: false}
+    src: {size: user, position: user, color: user, panels: assumed, louvers: assumed}
+    option: {id: balcony_laundry, label: "Балкон: стиралка и сушилка", default: side, click: false, choices: [{id: side, label: "Низкий шкаф, рядом"}, {id: tall, label: "Колонна у западной стены"}, {id: tall_e, label: "Колонна у восточной стены и стекла"}, {id: tall_ne, label: "Колонна в дальнем углу, дверцами к двери"}, {id: none, label: "Нет"}]}
     parts:
-      # ножки Ø30, по 20 от краёв (у стены — над плинтусом не стоят)
-      - {name: Ножка_1, rect: [8470, -710,  8500, -680],  z0: -15, z1: 60, material: alu_satin, cylinder: z, when: true}
-      - {name: Ножка_2, rect: [8470, -1355, 8500, -1325], z0: -15, z1: 60, material: alu_satin, cylinder: z, when: true}
-      - {name: Ножка_3, rect: [8470, -2010, 8500, -1980], z0: -15, z1: 60, material: alu_satin, cylinder: z, when: true}
-      - {name: Ножка_4, rect: [9080, -710,  9110, -680],  z0: -15, z1: 60, material: alu_satin, cylinder: z, when: true}
-      - {name: Ножка_5, rect: [9080, -1355, 9110, -1325], z0: -15, z1: 60, material: alu_satin, cylinder: z, when: true}
-      - {name: Ножка_6, rect: [8930, -2010, 8960, -1980], z0: -15, z1: 60, material: alu_satin, cylinder: z, when: true}
-      # корпус
-      - {name: Задняя,        rect: [8450, -2020, 8470, -660],  z0: 60,  z1: 1000, material: alu_white, when: true}
-      - {name: Бок_север,     rect: [8470, -680,  9120, -660],  z0: 60,  z1: 1000, material: alu_white, when: true}
-      - {name: Перегородка,   rect: [8470, -1350, 9120, -1330], z0: 60,  z1: 1000, material: alu_white, when: true}
-      - {name: Бок_юг,        rect: [8470, -2020, 8970, -2000], z0: 60,  z1: 1000, material: alu_white, when: true}
-      - {name: Дно_сушилка,   rect: [8470, -1330, 9120, -680],  z0: 60,  z1: 80,   material: alu_white, when: true}
-      - {name: Дно_стиралка,  rect: [8470, -2000, 8970, -1350], z0: 60,  z1: 80,   material: alu_white, when: true}
-      - {name: Верх_сушилка,  rect: [8470, -1330, 9120, -680],  z0: 980, z1: 1000, material: alu_white, when: true}
-      - {name: Верх_стиралка, rect: [8470, -2000, 8970, -1350], z0: 980, z1: 1000, material: alu_white, when: true}
-      # дверцы закрыты: сушилка — фасад x 9150 (y −660…−1350, через перегородку), стиралка — x 9000 (y −1350…−2020)
-      - {name: Дверца_суш_сев,  rect: [9120, -1004, 9150, -663],  z0: 63, z1: 997, material: alu_white, door: dryer_n,  state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: true}
-      - {name: Дверца_суш_юг,   rect: [9120, -1347, 9150, -1006], z0: 63, z1: 997, material: alu_white, door: dryer_s,  state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: true}
-      - {name: Дверца_стир_сев, rect: [8970, -1684, 9000, -1353], z0: 63, z1: 997, material: alu_white, door: washer_n, state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: true}
-      - {name: Дверца_стир_юг,  rect: [8970, -2017, 9000, -1686], z0: 63, z1: 997, material: alu_white, door: washer_s, state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: true}
+      # каркас — стойки 20 × 20 во всю высоту
+      - {name: Стойка_сев_зад,   rect: [8465, -680,  8485, -660],  z0: -15, z1: 875, material: alu_profile, when: side}
+      - {name: Стойка_сев_пер,   rect: [9105, -680,  9125, -660],  z0: -15, z1: 875, material: alu_profile, when: side}
+      - {name: Стойка_уступ_суш, rect: [9105, -1310, 9125, -1290], z0: -15, z1: 875, material: alu_profile, when: side}
+      - {name: Стойка_уступ_стир, rect: [8940, -1330, 8960, -1310], z0: -15, z1: 875, material: alu_profile, when: side}
+      - {name: Стойка_юг_зад,    rect: [8465, -1960, 8485, -1940], z0: -15, z1: 875, material: alu_profile, when: side}
+      - {name: Стойка_юг_пер,    rect: [8940, -1960, 8960, -1940], z0: -15, z1: 875, material: alu_profile, when: side}
+      # каркас — рейки сверху (855…875)
+      - {name: Рейка_верх_сев,    rect: [8485, -680,  9105, -660],  z0: 855, z1: 875, material: alu_profile, when: side}
+      - {name: Рейка_верх_юг,     rect: [8485, -1960, 8940, -1940], z0: 855, z1: 875, material: alu_profile, when: side}
+      - {name: Рейка_верх_зад,    rect: [8465, -1940, 8485, -680],  z0: 855, z1: 875, material: alu_profile, when: side}
+      - {name: Рейка_верх_пер_суш, rect: [9105, -1290, 9125, -680], z0: 855, z1: 875, material: alu_profile, when: side}
+      - {name: Рейка_верх_пер_стир, rect: [8940, -1940, 8960, -1330], z0: 855, z1: 875, material: alu_profile, when: side}
+      - {name: Рейка_верх_уступ,  rect: [8960, -1310, 9105, -1290], z0: 855, z1: 875, material: alu_profile, when: side}
+      # каркас — рейки снизу, только по бокам и на уступе (−15…5)
+      - {name: Рейка_низ_сев,     rect: [8485, -680,  9105, -660],  z0: -15, z1: 5, material: alu_profile, when: side}
+      - {name: Рейка_низ_юг,      rect: [8485, -1960, 8940, -1940], z0: -15, z1: 5, material: alu_profile, when: side}
+      - {name: Рейка_низ_уступ,   rect: [8960, -1310, 9105, -1290], z0: -15, z1: 5, material: alu_profile, when: side}
+      # листы 3, вровень с наружной гранью каркаса
+      - {name: Лист_сев,    rect: [8485, -663,  9105, -660],  z0: 5,   z1: 855, material: alu_grey, when: side}
+      - {name: Лист_юг,     rect: [8485, -1960, 8940, -1957], z0: 5,   z1: 855, material: alu_grey, when: side}
+      - {name: Лист_уступ,  rect: [8960, -1310, 9105, -1307], z0: 5,   z1: 855, material: alu_grey, when: side}
+      - {name: Лист_верх_суш,  rect: [8485, -1290, 9105, -680],  z0: 872, z1: 875, material: alu_grey, when: side}
+      - {name: Лист_верх_стир, rect: [8485, -1940, 8940, -1290], z0: 872, z1: 875, material: alu_grey, when: side}
+      # дверцы закрыты: сушилка — фасад x 9155 (y −660…−1310), стиралка — x 8990 (y −1310…−1960), по 321
+      - {name: Дверца_суш_сев,  rect: [9125, -984,  9155, -663],  z0: -5, z1: 872, material: alu_grey, door: dryer_n,  state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: side}
+      - {name: Дверца_суш_юг,   rect: [9125, -1307, 9155, -986],  z0: -5, z1: 872, material: alu_grey, door: dryer_s,  state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: side}
+      - {name: Дверца_стир_сев, rect: [8960, -1634, 8990, -1313], z0: -5, z1: 872, material: alu_grey, door: washer_n, state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: side}
+      - {name: Дверца_стир_юг,  rect: [8960, -1957, 8990, -1636], z0: -5, z1: 872, material: alu_grey, door: washer_s, state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: side}
       # дверцы открыты на 90° (вокруг наружного угла у петли): северные — к северу, южные — к югу
-      - {name: Дверца_суш_сев_откр,  rect: [9150, -693,  9491, -663],  z0: 63, z1: 997, material: alu_white, door: dryer_n,  state: open, louver: {face: n, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: true}
-      - {name: Дверца_суш_юг_откр,   rect: [9150, -1347, 9491, -1317], z0: 63, z1: 997, material: alu_white, door: dryer_s,  state: open, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: true}
-      - {name: Дверца_стир_сев_откр, rect: [9000, -1383, 9331, -1353], z0: 63, z1: 997, material: alu_white, door: washer_n, state: open, louver: {face: n, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: true}
-      - {name: Дверца_стир_юг_откр,  rect: [9000, -2017, 9331, -1987], z0: 63, z1: 997, material: alu_white, door: washer_s, state: open, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: true}
+      - {name: Дверца_суш_сев_откр,  rect: [9155, -693,  9476, -663],  z0: -5, z1: 872, material: alu_grey, door: dryer_n,  state: open, louver: {face: n, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: side}
+      - {name: Дверца_суш_юг_откр,   rect: [9155, -1307, 9476, -1277], z0: -5, z1: 872, material: alu_grey, door: dryer_s,  state: open, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: side}
+      - {name: Дверца_стир_сев_откр, rect: [8990, -1343, 9311, -1313], z0: -5, z1: 872, material: alu_grey, door: washer_n, state: open, louver: {face: n, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: side}
+      - {name: Дверца_стир_юг_откр,  rect: [8990, -1957, 9311, -1927], z0: -5, z1: 872, material: alu_grey, door: washer_s, state: open, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: side}
+  - id: CAB3
+    desc: "Шкаф-колонна светло-серый металлик под стиралку и сушилку Bosch, 70.8×74.2×176.2, без задней стенки и дна, левая боковина и 2 дверцы — жалюзи"
+    room: VER_NE
+    src: {size: user_gaps_bosch_specs, position: user, color: user, panels: assumed, louvers: assumed}
+    option: {id: balcony_laundry, label: "Балкон: стиралка и сушилка", default: side, click: false, choices: [{id: side, label: "Низкий шкаф, рядом"}, {id: tall, label: "Колонна у западной стены"}, {id: tall_e, label: "Колонна у восточной стены и стекла"}, {id: tall_ne, label: "Колонна в дальнем углу, дверцами к двери"}, {id: none, label: "Нет"}]}
+    parts:
+      - {name: Бок_юг_жалюзи, rect: [8465, -1645, 9177, -1615], z0: -15,  z1: 1747, material: alu_grey, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall}
+      - {name: Бок_север,     rect: [8465, -957,  9177, -937],  z0: -15,  z1: 1747, material: alu_grey, when: tall}
+      - {name: Верх,          rect: [8465, -1615, 9177, -957],  z0: 1727, z1: 1747, material: alu_grey, when: tall}
+      # дверцы закрыты: фасад x 9207, низ 10 над полом, зазоры 3 по краям и сверху, 2 между дверцами
+      - {name: Дверца_юг,  rect: [9177, -1642, 9207, -1292], z0: -5, z1: 1744, material: alu_grey, door: south, state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall}
+      - {name: Дверца_сев, rect: [9177, -1290, 9207, -940],  z0: -5, z1: 1744, material: alu_grey, door: north, state: closed, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall}
+      # дверцы открыты на 90° (вокруг наружного угла у петли): южная — к югу, северная — к северу
+      - {name: Дверца_юг_откр,  rect: [9207, -1642, 9557, -1612], z0: -5, z1: 1744, material: alu_grey, door: south, state: open, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall}
+      - {name: Дверца_сев_откр, rect: [9207, -970,  9557, -940],  z0: -5, z1: 1744, material: alu_grey, door: north, state: open, louver: {face: n, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall}
+
+  # Вариант «колонна у восточной стены» (со слов 2026-11-30): тот же шкаф, что CAB3, переехал на противоположную (восточную) сторону —
+  #   спиной частично к ступенчатой стене S2 (грань x 10276, плинтус → 10261, y −1965…−1510), частично к бортику со стеклом R3
+  #   (грань x 10300, y −1510…−660; между задней стенкой и стеклом 39). В юго-восточном углу: южным боком к нижней ступени S1
+  #   (грань y −1965, плинтус → −1950; ступень выступает только на x 10036…10276 — задние 225 бока у стены, остальное свободно).
+  #   Отличия от CAB3: есть задняя стенка 20 (до пола, у плинтуса); жалюзи — на правом боку, если стоять лицом к шкафу (лицом
+  #   на восток: справа юг, к двери D7); левый (северный) бок сплошной. Фасад на запад.
+  #   Зазоры те же: сверху 20, по бокам 30, от сушилки до задней стенки 50, от дверцы стиралки до закрытой дверцы 20.
+  #   По глубине (с востока): задняя 10261…10241, +50 → сушилка 10191…9578, стиралка 10166…9578 (передом вровень),
+  #   дверца стиралки → 9534, +20 → дверцы шкафа 9514…9484. Глубина 777 (742 у CAB3 + задняя 20 + 15: зазор теперь от задней
+  #   стенки, а не от стены). Ширина 708 (y −1950…−1242), высота 1762 (−15…1747). До северного бортика 582.
+  #   Дверь D7 не мешает: её полотно на западе, открытая южная дверца шкафа (y ~−1930, x 9134…9484) от полотна D7 на 70° — ~75.
+  - id: CAB4
+    desc: "Шкаф-колонна светло-серый металлик под стиралку и сушилку Bosch у восточной стены и стекла, 70.8×77.7×176.2, с задней стенкой, правая боковина и 2 дверцы — жалюзи"
+    room: VER_NE
+    src: {size: user_gaps_bosch_specs, position: user, color: user, panels: assumed, louvers: assumed}
+    option: {id: balcony_laundry, label: "Балкон: стиралка и сушилка", default: side, click: false, choices: [{id: side, label: "Низкий шкаф, рядом"}, {id: tall, label: "Колонна у западной стены"}, {id: tall_e, label: "Колонна у восточной стены и стекла"}, {id: tall_ne, label: "Колонна в дальнем углу, дверцами к двери"}, {id: none, label: "Нет"}]}
+    parts:
+      - {name: Задняя,        rect: [10241, -1950, 10261, -1242], z0: -15,  z1: 1747, material: alu_grey, when: tall_e}
+      - {name: Бок_юг_жалюзи, rect: [9514, -1950, 10241, -1920],  z0: -15,  z1: 1747, material: alu_grey, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_e}
+      - {name: Бок_север,     rect: [9514, -1262, 10241, -1242],  z0: -15,  z1: 1747, material: alu_grey, when: tall_e}
+      - {name: Верх,          rect: [9514, -1920, 10241, -1262],  z0: 1727, z1: 1747, material: alu_grey, when: tall_e}
+      # дверцы закрыты: фасад x 9484, низ 10 над полом, зазоры 3 по краям и сверху, 2 между дверцами
+      - {name: Дверца_юг,  rect: [9484, -1947, 9514, -1597], z0: -5, z1: 1744, material: alu_grey, door: south, state: closed, louver: {face: w, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_e}
+      - {name: Дверца_сев, rect: [9484, -1595, 9514, -1245], z0: -5, z1: 1744, material: alu_grey, door: north, state: closed, louver: {face: w, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_e}
+      # дверцы открыты на 90° (вокруг наружного угла у петли): южная — к югу, северная — к северу
+      - {name: Дверца_юг_откр,  rect: [9134, -1947, 9484, -1917], z0: -5, z1: 1744, material: alu_grey, door: south, state: open, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_e}
+      - {name: Дверца_сев_откр, rect: [9134, -1275, 9484, -1245], z0: -5, z1: 1744, material: alu_grey, door: north, state: open, louver: {face: n, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_e}
+
+  # Вариант «колонна в дальнем углу» (со слов 2026-11-30): почти как CAB4, но в дальнем правом (северо-восточном, если смотреть
+  #   из двери D7) углу балкона, у бортика со стеклом R3 с двух сторон, и повёрнут дверцами на юг — к двери D7.
+  #   Сзади (север, к стеклу) — сплошная задняя стенка 20 вплотную к бортику (y −660); справа (восток, лицом к шкафу) — сплошной бок 20;
+  #   слева (запад) — бок-жалюзи 30.
+  #   От восточного стекла (x 10300) отодвинут на 36: прижатый вплотную, восточная дверца при открывании упирается в угол стены S2
+  #   (x 10276, плинтус 10261, верх y −1510) уже на ~74°. С отступом открытая на 90° дверца (x 10231…10261) проходит вровень
+  #   с плинтусом S2.
+  #   Зазоры те же: сверху 20, по бокам 30, сушилка — 50 от задней стенки, дверца стиралки — 20 до закрытой дверцы.
+  #   По глубине (с севера): задняя −660…−680, +50 → сушилка −730…−1343, стиралка −755…−1343 (передом вровень), дверца стиралки
+  #   → −1387, +20 → дверцы шкафа −1407…−1437. Размеры 1762 × 708 × 777 (x 9556…10264, y −1437…−660).
+  #   Перед шкафом до стены кухни (−2190) 753; западный край шкафа 9556 — над проёмом D7 (8812…9716), полотно D7 не задевает.
+  - id: CAB5
+    desc: "Шкаф-колонна светло-серый металлик под стиралку и сушилку Bosch в дальнем углу балкона, дверцами к двери, 70.8×77.7×176.2, с задней стенкой, левая боковина и 2 дверцы — жалюзи"
+    room: VER_NE
+    src: {size: user_gaps_bosch_specs, position: user, color: user, panels: assumed, louvers: assumed, gap_east: door_clearance}
+    option: {id: balcony_laundry, label: "Балкон: стиралка и сушилка", default: side, click: false, choices: [{id: side, label: "Низкий шкаф, рядом"}, {id: tall, label: "Колонна у западной стены"}, {id: tall_e, label: "Колонна у восточной стены и стекла"}, {id: tall_ne, label: "Колонна в дальнем углу, дверцами к двери"}, {id: none, label: "Нет"}]}
+    parts:
+      - {name: Задняя,         rect: [9556, -680, 10264, -660],  z0: -15,  z1: 1747, material: alu_grey, when: tall_ne}
+      - {name: Бок_зап_жалюзи, rect: [9556, -1407, 9586, -680],  z0: -15,  z1: 1747, material: alu_grey, louver: {face: w, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_ne}
+      - {name: Бок_вост,       rect: [10244, -1407, 10264, -680], z0: -15, z1: 1747, material: alu_grey, when: tall_ne}
+      - {name: Верх,           rect: [9586, -1407, 10244, -680], z0: 1727, z1: 1747, material: alu_grey, when: tall_ne}
+      # дверцы закрыты: фасад y −1437, низ 10 над полом, зазоры 3 по краям и сверху, 2 между дверцами
+      - {name: Дверца_зап,  rect: [9559, -1437, 9909, -1407],  z0: -5, z1: 1744, material: alu_grey, door: west, state: closed, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_ne}
+      - {name: Дверца_вост, rect: [9911, -1437, 10261, -1407], z0: -5, z1: 1744, material: alu_grey, door: east, state: closed, louver: {face: s, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_ne}
+      # дверцы открыты на 90° (вокруг наружного угла у петли): западная — к западу, восточная — к востоку
+      - {name: Дверца_зап_откр,  rect: [9559, -1787, 9589, -1437],  z0: -5, z1: 1744, material: alu_grey, door: west, state: open, louver: {face: w, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_ne}
+      - {name: Дверца_вост_откр, rect: [10231, -1787, 10261, -1437], z0: -5, z1: 1744, material: alu_grey, door: east, state: open, louver: {face: e, stile: 40, rail: 60, pitch: 45, blade: 54, angle: 60}, when: tall_ne}

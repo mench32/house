@@ -9,7 +9,10 @@
 #   height: высота, мм, или ceiling — до потолка помещения
 #   front:  north | south | east | west — куда смотрят фасады (north = вверх по листу)
 #   type: panel — тонкая панель на стене (фартук); материал builtin.panel / builtin.<id>.panel
-#   doors:  количество створок фасада
+#   doors:  количество створок фасада (равной ширины)
+#   handles: ручки на створках — по одной на створку, слева направо, если стоять лицом к фасаду: left | right —
+#           у какого края створки ручка. Чёрная вертикальная планка как у шкафа CAB1: 18 × 20 (выступ), высота 300
+#           (низ 1000 от пола), 20 от края створки; материал builtin.handle / builtin.<id>.handle
 #   src / assumed — как в других слоях
 # Материалы: 50_finish.yaml → builtin.body / builtin.front / builtin.<id>.body / builtin.<id>.front
 # ─────────────────────────────────────────────────────────────
@@ -26,6 +29,8 @@ skirting:
 
 builtin:
   # Спальня 1: шкаф у нижней (южной) стены, от левой стены; по скану ≈185 × 65 см
+  # Створки (со слов 2026-11-30), лицом к шкафу слева направо: двойной, двойной, справа одинарный (ручка слева);
+  #   у двойных ручки у стыка. Ширина створок — поровну (допущение).
   - id: WR1
     type: wardrobe
     desc: "Встроенный шкаф, спальня 1"
@@ -33,11 +38,14 @@ builtin:
     rect: [0, -4250, 1850, -3600]
     height: ceiling
     front: north
-    doors: 3
+    doors: 5
+    handles: [right, left, right, left, left]
     src: plan_estimate
-    assumed: [width, depth, height, doors]
+    assumed: [width, depth, height, door_widths, handle_position]
 
   # Спальня 2: шкаф у нижней стены (к холлу), от левой стены; по скану ≈197 × 67 см
+  # Створки (со слов 2026-11-30), лицом к шкафу слева направо: слева одинарный (ручка справа), двойной, двойной;
+  #   у двойных ручки у стыка. Ширина створок — поровну (допущение).
   - id: WR2
     type: wardrobe
     desc: "Встроенный шкаф, спальня 2"
@@ -45,9 +53,10 @@ builtin:
     rect: [3250, -3200, 5200, -2550]
     height: ceiling
     front: north
-    doors: 3
+    doors: 5
+    handles: [right, right, left, right, left]
     src: plan_estimate
-    assumed: [width, depth, height, doors]
+    assumed: [width, depth, height, door_widths, handle_position]
 
   # ─────────────── КУХНЯ ───────────────
   # Типы: cabinet — корпус + фасады (plinth — цоколь снизу, мм); slab — плита (столешница);

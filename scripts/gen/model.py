@@ -33,6 +33,7 @@ class Opening:
     desc: str; src: str; assumed: list; glass: bool = False
     leaf: str = "open"; slide: dict = None
     leaf_angle: float = 90           # swing leaf opening angle, degrees
+    leaf_stop: dict = None           # {option, when: [choice ids], angle} — glazed leaf opens less in those furniture variants
     reveal: dict = None              # {side: left|right, depth: mm} — frame set back from that wall face
     windowsill: dict = None          # {protrude, ears, thickness: mm} — board under a recessed window (reveal side)
     sash: dict = None                # {panels: 2, open: 0…1} — sliding window sashes on two tracks
@@ -46,6 +47,7 @@ class Opening:
 class Room:
     id: str; name: str; seed: tuple; outdoor: bool
     floor: float = 0                 # floor level relative to the apartment floor, mm
+    roof: bool = False               # outdoor room covered by a roof slab (outline along the railing glass)
     poly: Polygon = None
     label_pt: tuple = None
 
@@ -120,12 +122,18 @@ def load_model() -> Model:
                     float(o.get("sill", dflt.get(t, {}).get("sill", 0))),
                     o.get("hinge"), o.get("swing"), o.get("desc", ""), o.get("src", "plan"), o.get("assumed", []),
                     bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), reveal=o.get("reveal"),
-                    leaf_angle=float(o.get("leaf_angle", 90)), windowsill=o.get("windowsill"),
+                    leaf_angle=float(o.get("leaf_angle", 90)), leaf_stop=o.get("leaf_stop"), windowsill=o.get("windowsill"),
                     sash=o.get("sash"), handle=o.get("handle"), transoms=o.get("transoms", 0))
         if O.leaf not in ("open", "closed", "none"):
             errors.append(f"проём {oid}: leaf должно быть open / closed / none"); continue
         if not 0 < O.leaf_angle <= 180:
             errors.append(f"проём {oid}: leaf_angle должен быть 0…180 (градусы)"); continue
+        ls = O.leaf_stop
+        if ls is not None and not (t in ("door", "door_entrance") and O.glass and O.leaf != "none" and isinstance(ls, dict)
+                                   and isinstance(ls.get("option"), str) and isinstance(ls.get("when"), list) and ls["when"]
+                                   and isinstance(ls.get("angle"), (int, float)) and 0 < ls["angle"] < O.leaf_angle):
+            errors.append(f"проём {oid}: leaf_stop = {{option: id, when: [id вариантов], angle: 0…leaf_angle}} — "
+                          f"только у стеклянной распашной двери с полотном"); continue
         if not (isinstance(O.transoms, int) and not isinstance(O.transoms, bool) and 0 <= O.transoms <= 5):
             errors.append(f"проём {oid}: transoms — целое 0…5"); continue
         if O.transoms and not (t in ("door", "door_entrance") and O.glass and O.leaf != "none"):
@@ -184,6 +192,7 @@ def load_model() -> Model:
         if not isinstance(r.get("floor", 0), (int, float)):
             errors.append(f"помещение {R.id}: floor должен быть числом (мм)"); continue
         R.floor = float(r.get("floor", 0))
+        R.roof = bool(r.get("roof", False))
         hit = [i for i, g in enumerate(regions) if g.contains(Point(R.seed))]
         if not hit:
             errors.append(f"помещение {R.id}: seed {R.seed} попадает в стену или вне квартиры"); continue
@@ -205,6 +214,10 @@ def load_model() -> Model:
             errors.append(f"встроенное {bid}: rect должен быть [x0, y0, x1, y1] с x1 > x0, y1 > y0"); continue
         if b.get("front") not in ("north", "south", "east", "west"):
             errors.append(f"встроенное {bid}: front = north | south | east | west"); continue
+        hs = b.get("handles")
+        if hs is not None and (not isinstance(hs, list) or len(hs) != int(b.get("doors", 2))
+                               or any(h not in ("left", "right") for h in hs)):
+            errors.append(f"встроенное {bid}: handles — список left | right, по одному на каждую из doors створок")
         if b.get("room") and b["room"] in rooms:
             if not rooms[b["room"]].poly.buffer(5).contains(box(*r)):
                 errors.append(f"встроенное {bid}: не помещается в помещение {b['room']} (залезает в стену?)")
@@ -294,6 +307,15 @@ def load_model() -> Model:
                 errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
             if box(*r).intersection(wall_union).area > 100:
                 errors.append(f"мебель {fid}/{part.get('name')}: пересекается со стеной")
+
+    for O in openings.values():                      # leaf_stop ссылается на переключатель-выбор мебели (40/45)
+        ls = O.leaf_stop
+        if ls is None: continue
+        opt = seen_opts.get(ls["option"], (None, {}))[1]
+        ids = [c.get("id") for c in opt.get("choices", []) if isinstance(c, dict)]
+        if not ids or any(x not in ids for x in ls["when"]) or set(ids) <= set(ls["when"]):
+            errors.append(f"проём {O.id}: leaf_stop.option — переключатель-выбор мебели, when — часть его вариантов"
+                          f"{' ' + str(ids) if ids else ''}")
 
     if errors:
         raise ModelError("Ошибки в данных модели:\n  - " + "\n  - ".join(errors))

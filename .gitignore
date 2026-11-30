@@ -11,3 +11,6 @@ __pycache__/
 photos/
 stages/
 data/legacy/
+
+# скачанная модель IKEA HEMNES (405 МБ, FBX 6.1 не читается) — не публикуем
+day-bed/

@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "36"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "39"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -216,6 +216,7 @@ def apply_materials(mats, assign, highlight=False):
         elif kind == "hardware": keys, var = [f"openings.{ob['id']}.hardware", "openings.hardware"], None
         elif kind == "builtin_body":  keys, var = [f"builtin.{ob['id']}.body", "builtin.body"], None
         elif kind == "builtin_front": keys, var = [f"builtin.{ob['id']}.front", "builtin.front"], None
+        elif kind == "builtin_handle": keys, var = [f"builtin.{ob['id']}.handle", "builtin.handle"], None
         elif kind == "railing_glass": keys, var = [f"railing.{ob['id']}.glass", "railing.glass", "openings.glass"], None
         elif kind == "furniture":
             m = mats.get(ob.get("material"))
@@ -293,6 +294,10 @@ def build_shell(root, data):
             if r["ceiling_z"] is not None:
                 plane(f"Потолок_{r['id']}", p["outer"], p["holes"], r["ceiling_z"], cc, flip=True,
                       props={"kind": "ceiling", "id": r["id"], "name": r["name"]})
+    for rf in data.get("roofs", []):      # roof slab over a balcony (outline along the railing glass)
+        for k, p in enumerate(rf["polygons"]):
+            prism(f"Крыша_{rf['room']}" + (f".{k + 1}" if k else ""), p["outer"], p["holes"], rf["z0"], rf["z1"], cc,
+                  {"kind": "ceiling", "id": rf["room"], "name": rf["name"]})
 
 
 def obox(name, o, u0, u1, v0, v1, z0, z1, coll, props):
@@ -360,9 +365,10 @@ def build_openings(root, data):
     fw, fd = data["frame"]["width"], data["frame"]["depth"]
     LT = 40                                           # door leaf thickness, mm
 
-    def st(props, key, state, default):
-        """Two-state part (viewer: click toggles `key` open ↔ closed, the part is shown in its `state`)."""
-        return {**props, "state_key": key, "state": state, "state_default": default}
+    def st(props, key, state, default, vp=None):
+        """Two-state part (viewer: click toggles `key` open ↔ closed, the part is shown in its `state`);
+        vp — furniture variant props (option/when): the part is shown only in those variants."""
+        return {**props, **(vp or {}), "state_key": key, "state": state, "state_default": default}
 
     def hide_alt(objs, state, default):
         """The state that is not the default one is not in Blender renders (it still goes to the .glb)."""
@@ -464,14 +470,25 @@ def build_openings(root, data):
             sx, sy = o["start"]; dx, dy = o["dir"]; nx, ny = o["normal"]
             uh, e = (fw, 1) if o["hinge"] == "start" else (w - fw, -1)
             ph = (sx + uh * dx + (vc + sg * fd / 2) * nx, sy + uh * dy + (vc + sg * fd / 2) * ny)
-            for state in ("open", "closed"):
-                th = math.radians(o.get("leaf_angle", 90) if state == "open" else 0)
+            # leaf_stop: in some furniture variants the open leaf hits an item → a second open position (option/when,
+            # like furniture parts; the viewer shows the one that matches the switch, renders — the default variant)
+            ls = o.get("leaf_stop")
+            poses = [("closed", 0, None, "")]
+            if ls:
+                rest = [c for c, _ in ls["choices"] if c not in ls["when"]]
+                poses += [("open", o.get("leaf_angle", 90), rest, ""), ("open", ls["angle"], ls["when"], "_упор")]
+            else:
+                poses.append(("open", o.get("leaf_angle", 90), None, ""))
+            for state, deg, when, sfx in poses:
+                th = math.radians(deg)
+                tag = ("" if state == dflt else "_alt") + sfx
+                vp = dict(option=ls["option"], option_label=ls["label"], option_default=ls["default"],
+                          option_choices="|".join(f"{c}={lb}" for c, lb in ls["choices"]), when=",".join(when)) if when else None
                 ax = (math.cos(th) * e * dx + math.sin(th) * sg * nx, math.cos(th) * e * dy + math.sin(th) * sg * ny)
                 bx = (-math.cos(th) * sg * nx + math.sin(th) * e * dx, -math.cos(th) * sg * ny + math.sin(th) * e * dy)
                 L = lambda a, b, ax=ax, bx=bx: [ph[0] + a * ax[0] + b * bx[0], ph[1] + a * ax[1] + b * bx[1]]
                 box2 = lambda a0, a1, b0, b1: [L(a0, b0), L(a1, b0), L(a1, b1), L(a0, b1)]
-                tag = "" if state == dflt else "_alt"
-                objs = [prism(f"Полотно_{o['id']}_{nm}{tag}", box2(a0, a1, 0, LT), [], za, zb, cl, st(lp, o["id"], state, dflt))
+                objs = [prism(f"Полотно_{o['id']}_{nm}{tag}", box2(a0, a1, 0, LT), [], za, zb, cl, st(lp, o["id"], state, dflt, vp))
                         for nm, (a0, a1, za, zb) in {"L": (0, fw, bot, top), "R": (lw - fw, lw, bot, top),
                                                      "B": (fw, lw - fw, bot, bot + fw), "T": (fw, lw - fw, top - fw, top)}.items()]
                 # horizontal sash bars (transoms, same width as the stiles) split the glass into equal panes
@@ -480,15 +497,15 @@ def build_openings(root, data):
                 gz = [bot + fw + k * (pane + fw) for k in range(nt + 1)]
                 for k, g0 in enumerate(gz[1:]):
                     objs.append(prism(f"Полотно_{o['id']}_M{k + 1}{tag}", box2(fw, lw - fw, 0, LT), [], g0 - fw, g0, cl,
-                                      st(lp, o["id"], state, dflt)))
+                                      st(lp, o["id"], state, dflt, vp)))
                 for k, g0 in enumerate(gz):
                     objs.append(prism(f"Стекло_{o['id']}{'_' + str(k + 1) if nt else ''}{tag}", box2(fw, lw - fw, LT / 2 - 5, LT / 2 + 5),
-                                      [], g0, g0 + pane, cg, st({"kind": "glass", **base}, o["id"], state, dflt)))
+                                      [], g0, g0 + pane, cg, st({"kind": "glass", **base}, o["id"], state, dflt, vp)))
                 if hd:                                # handles on the latch stile, both faces
                     gM = lambda a, n, z, L=L: (*L(a, LT / 2 + n), z)
                     objs += door_hardware(f"Ручка_{o['id']}{tag}", gM, hd, lw - fw / 2, [(1, LT / 2), (-1, -LT / 2)],
-                                          z0, chw, st(hp, o["id"], state, dflt))
-                hide_alt(objs, state, dflt)
+                                          z0, chw, st(hp, o["id"], state, dflt, vp))
+                hide_alt(objs, state if not when or ls["default"] in when else "other variant", dflt)
         # barn-style sliding leaf hung on one face of the wall (closed / slid away) + header box with the rail over both
         sl = o.get("slide")
         if o["template"] == "door_sliding" and sl and not o["glass"]:
@@ -536,10 +553,32 @@ def _fronts(name, strip, f, n, z0, z1, coll, props, gap=3):
     along_x = f in ("north", "south")
     a0, a1 = (x0, x1) if along_x else (y0, y1)
     w = (a1 - a0 - gap * (n + 1)) / n
+    rects = []
     for i in range(n):
         s0 = a0 + gap + i * (w + gap); s1 = s0 + w
         r = (s0, y0, s1, y1) if along_x else (x0, s0, x1, s1)
         prism(f"{name}_{i + 1}", _rect(*r), [], z0 + gap, z1 - gap, coll, props)
+        rects.append(r)
+    return rects
+
+
+def _handles(name, doors, f, sides, coll, props, w=18, out=20, edge=20, z0=1000, z1=1300):
+    """Black vertical bar handles on cabinet doors, like CAB1: w × out (protrudes from the front face), z0…z1,
+    `edge` mm from the door edge. sides — per door, left to right as seen standing in front of the fronts."""
+    rev = f in ("north", "west")                      # viewer's left-to-right runs against the axis
+    order = doors[::-1] if rev else doors
+    for i, (r, side) in enumerate(zip(order, sides)):
+        x0, y0, x1, y1 = r
+        lo_edge = (side == "left") != rev             # handle at the lower-coordinate edge of the door?
+        if f in ("north", "south"):
+            a0 = x0 + edge if lo_edge else x1 - edge - w
+            n0, n1 = (y1, y1 + out) if f == "north" else (y0 - out, y0)
+            hr = (a0, n0, a0 + w, n1)
+        else:
+            a0 = y0 + edge if lo_edge else y1 - edge - w
+            n0, n1 = (x1, x1 + out) if f == "east" else (x0 - out, x0)
+            hr = (n0, a0, n1, a0 + w)
+        prism(f"{name}_{i + 1}", _rect(*hr), [], z0, z1, coll, props)
 
 
 def _slab_uv(ob, rect, f):
@@ -588,7 +627,9 @@ def build_builtin(root, data):
                 pb, _ = _strip_front(body, f, 60)
                 prism(f"Цоколь_{b['id']}", _rect(*pb), [], z0, z0 + pl, coll, {"kind": "builtin_body", **base})
             prism(f"Корпус_{b['id']}", _rect(*body), [], z0 + pl, z1, coll, {"kind": "builtin_body", **base})
-            _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1, coll, {"kind": "builtin_front", **base})
+            doors = _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1, coll, {"kind": "builtin_front", **base})
+            if b.get("handles"):
+                _handles(f"Ручка_{b['id']}", doors, f, b["handles"], coll, {"kind": "builtin_handle", **base})
 
 
 def rounded_box(name, rect, z0, z1, rnd, coll, props=None):

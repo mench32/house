@@ -77,13 +77,18 @@ materials:
   mirror:      {color: "#E6EAEC", metallic: 1.0, roughness: 0.02, src: user}   # зеркало (в браузере — живое отражение, подложка серая)
   appliance_steel:  {color: "#3C3E41", roughness: 0.35, src: bosch}   # антрацитовая сталь (Bosch KGN49OCAF)
   appliance_handle: {color: "#2B2C2E", roughness: 0.4, src: assumed}
-  alu_white:        {color: "#F2F2F0", roughness: 0.75, src: user}      # шкаф CAB2 на балконе — алюминий, белый матовый
+  alu_white:        {color: "#F2F2F0", roughness: 0.75, src: user}      # белый матовый алюминий (CAB2 был таким до 2026-11-30, сейчас не используется)
+  alu_grey:         {color: "#B4B8BC", metallic: 0.5, roughness: 0.4, src: user}    # шкафы для стирки на балконе CAB2…CAB5 — светло-серый металлик (со слов; был #8E9399 — темноват)
+  alu_profile:      {color: "#9EA3A8", metallic: 0.6, roughness: 0.35, src: assumed}   # каркас шкафа CAB2 — алюминиевый профиль 20×20, чуть темнее листов (чтобы видно каркас)
   alu_satin:        {color: "#B9BCBF", metallic: 1.0, roughness: 0.45, src: assumed}   # ножки шкафа CAB2 — алюминий (условно)
   rod_chrome:       {color: "#C9CBCD", metallic: 1.0, roughness: 0.25, src: assumed}   # штанга для плечиков в шкафу CAB1 — хром (условно)
   tv_black:         {color: "#141416", roughness: 0.5, src: user}       # телевизор 55" — чёрный корпус
   tv_screen:        {color: "#07080A", roughness: 0.08, src: assumed}   # экран (выключен), глянцевый
   washer_white:     {color: "#F2F2F0", roughness: 0.3, src: assumed}    # стиральная машина Bosch WGG244ZCGR — белая
   washer_glass:     {color: "#2A2F35", roughness: 0.05, src: assumed}   # стекло люка (тёмное, условно)
+  hob_glass:        {color: "#0B0B0C", roughness: 0.05, src: user}      # варочная панель / дверь духовки — чёрное стекло, глянец
+  hob_marks:        {color: "#45474B", roughness: 0.3, src: assumed}    # рисунок конфорок и сенсора на стекле (серый)
+  oven_black:       {color: "#151516", roughness: 0.45, src: user}      # духовой шкаф — чёрный корпус/панель
   wardrobe_grey:  {color: "#B0A8A2", roughness: 0.6, src: photo}       # встроенные шкафы: однотонный тёплый серый, матовый (photos/wardrobe_surface.png)
   curtain_mustard: {color: "#C49A4E", roughness: 0.95, src: user_photo}     # штора в гостиной — горчичная (по картинке IKEA от пользователя)
   tulle_white:     {color: "#F7F6F2", alpha: 0.45, roughness: 0.9, src: user} # тюль белый полупрозрачный (прозрачность — допущение)
@@ -123,6 +128,7 @@ assign:
   railing.glass: glass                     # стеклянная перегородка над бортиком
   builtin.body: wardrobe_grey              # встроенные шкафы — серые (фото поверхности)
   builtin.front: wardrobe_grey
+  builtin.handle: frame_black              # ручки встроенных шкафов — чёрные, как у шкафа CAB1
   builtin.top: marble_kitchen_top          # столешницы (прежний вариант: countertop — тёмное фото photos/countertop.png)
   builtin.panel: marble_kitchen            # фартук
   builtin.KB1.body: wood                   # нижние шкафы кухни — как двери
