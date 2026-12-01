@@ -124,6 +124,9 @@ def export_dxf(m: Model, path: pathlib.Path, with_scan=False):
         for f in items:
             for part in f.get("parts", []):
                 if not in_default_variant(f, part): continue           # другой вариант (галочка в просмотрщике)
+                if "outline" in part:                                  # деталь по линии (path) — её контур
+                    msp.add_lwpolyline([tuple(p) for p in part["outline"]], close=True, dxfattribs={"layer": layer})
+                    continue
                 x0, y0, x1, y1 = part["rect"]
                 msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs={"layer": layer})
 

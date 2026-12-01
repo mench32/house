@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "39"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "40"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -721,6 +721,41 @@ def drape(name, rect, z0, z1, pitch, thickness, coll, props=None, seg=12):
     return _finish_obj(name, bm, coll, props)
 
 
+def drape_path(name, pts, width, z0, z1, pitch, thickness, coll, props=None, seg=12):
+    """Ткань со складками вдоль линии pts (path_pts из model.py, углы уже скруглены): средняя линия
+    p(s) + n(s)·A·sin(2π·n·s/L), A = width/2 − thickness/2; n(s) — нормаль к линии (влево по ходу)."""
+    cum = [0.0]
+    for a, b in zip(pts, pts[1:]):
+        cum.append(cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+    L = cum[-1]
+    def at(s):                                     # точка и единичная нормаль на длине s
+        i = next((k for k in range(1, len(cum)) if cum[k] >= s), len(cum) - 1)
+        a, b = pts[i - 1], pts[i]; ln = cum[i] - cum[i - 1] or 1.0
+        t = (s - cum[i - 1]) / ln
+        p = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        d = ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln)
+        if abs(s - cum[i]) < 1e-6 and i + 1 < len(pts):            # в вершине — средняя нормаль двух отрезков
+            c = pts[i + 1]; l2 = math.hypot(c[0] - b[0], c[1] - b[1]) or 1.0
+            d = (d[0] + (c[0] - b[0]) / l2, d[1] + (c[1] - b[1]) / l2); ld = math.hypot(*d) or 1.0
+            d = (d[0] / ld, d[1] / ld)
+        return p, (-d[1], d[0])
+    A = width / 2 - thickness / 2
+    n = max(1, round(L / pitch)); N = max(n * seg, 4 * (len(pts) - 1))
+    bm = bmesh.new(); rows = []
+    for i in range(N + 1):
+        s = L * i / N; (px, py), (nx, ny) = at(s); m = A * math.sin(2 * math.pi * n * s / L)
+        rows.append([bm.verts.new(((px + nx * (m + side * thickness / 2)) * S, (py + ny * (m + side * thickness / 2)) * S, z * S))
+                     for side in (-1, 1) for z in (z0, z1)])      # [back-bottom, back-top, front-bottom, front-top]
+    for a_, b_ in zip(rows, rows[1:]):
+        for f in ((a_[0], b_[0], b_[1], a_[1]), (a_[2], a_[3], b_[3], b_[2]),
+                  (a_[1], b_[1], b_[3], a_[3]), (a_[0], a_[2], b_[2], b_[0])):
+            bm.faces.new(f).smooth = True
+    for r in (rows[0], rows[-1]):
+        bm.faces.new((r[0], r[1], r[3], r[2]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return _finish_obj(name, bm, coll, props)
+
+
 def louvered(name, rect, z0, z1, lv, coll, props=None):
     """Дверца-жалюзи одним объектом: rect — габарит полотна (тонкая сторона — толщина), lv = {face: e|w|n|s — куда
     смотрит наружная сторона, stile — ширина боковых брусков, rail — высота верхнего/нижнего, pitch — шаг ламелей,
@@ -779,7 +814,12 @@ def build_furniture(root, data, group="Мебель"):
     for f in data:
         follow = {"follow": ",".join(f["follow"]), "follow_anchor": follow_anchor(data, f["follow"])} if f.get("follow") else {}
         for k, part in enumerate(f.get("parts", [])):
-            if part.get("drape"):
+            if part.get("path_pts") and part.get("drape"):     # ткань по линии (шторы с загибом)
+                make = lambda n, o, h, a, b, c, p, d=part["drape"], pp=part["path_pts"], w=part["path"]["width"]: \
+                    drape_path(n, pp, w, a, b, d["pitch"], d["thickness"], c, p)
+            elif part.get("path_pts"):                        # профиль по линии (карниз с угловыми деталями)
+                make = lambda n, o, h, a, b, c, p, ol=part["outline"]: prism(n, ol, [], a, b, c, p)
+            elif part.get("drape"):
                 make = lambda n, o, h, a, b, c, p, d=part["drape"]: drape(n, part["rect"], a, b, d["pitch"], d["thickness"], c, p)
             elif part.get("louver"):
                 make = lambda n, o, h, a, b, c, p, lv=part["louver"]: louvered(n, part["rect"], a, b, lv, c, p)

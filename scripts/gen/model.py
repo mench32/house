@@ -285,14 +285,16 @@ def load_model() -> Model:
             if ("door" in part) != ("state" in part) or ("door" in part and not (
                     isinstance(part["door"], str) and part["door"] and part["state"] in ("closed", "open"))):
                 errors.append(f"мебель {fid}/{part.get('name')}: door: <ключ> и state: closed | open — только вместе")
+            expand_path(part, errors, f"мебель {fid}/{part.get('name')}")
             r = part.get("rect")
             if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
                 errors.append(f"мебель {fid}/{part.get('name')}: rect должен быть [x0, y0, x1, y1]"); continue
             dr = part.get("drape")
             if dr is not None and not (isinstance(dr, dict) and all(isinstance(dr.get(k), (int, float)) and dr[k] > 0
                                                                    for k in ("pitch", "thickness"))
-                                       and dr["thickness"] < min(r[2] - r[0], r[3] - r[1])):
-                errors.append(f"мебель {fid}/{part.get('name')}: drape = {{pitch > 0, thickness > 0 и меньше толщины rect}}")
+                                       and dr["thickness"] < (part["path"]["width"] if "outline" in part
+                                                              else min(r[2] - r[0], r[3] - r[1]))):
+                errors.append(f"мебель {fid}/{part.get('name')}: drape = {{pitch > 0, thickness > 0 и меньше толщины rect / path.width}}")
             if part.get("cylinder") not in (None, "x", "y", "z"):
                 errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
             if part.get("stadium") and not part.get("cylinder"):
@@ -303,9 +305,10 @@ def load_model() -> Model:
                                                for k in ("stile", "rail", "pitch", "blade", "angle"))
                                        and lv["angle"] < 90):
                 errors.append(f"мебель {fid}/{part.get('name')}: louver = {{face: e|w|n|s, stile, rail, pitch, blade > 0, angle 0…90}}")
-            if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(box(*r)):
+            shape = Polygon(part["outline"]) if "outline" in part else box(*r)
+            if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(shape):
                 errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
-            if box(*r).intersection(wall_union).area > 100:
+            if shape.intersection(wall_union).area > 100:
                 errors.append(f"мебель {fid}/{part.get('name')}: пересекается со стеной")
 
     for O in openings.values():                      # leaf_stop ссылается на переключатель-выбор мебели (40/45)
@@ -395,6 +398,53 @@ def expand_seats(f: dict, errors: list) -> None:
                 part["when"] = pl["when"]
             parts.append(part)
     f["parts"] = parts
+
+
+def fillet_path(points: list, r: float, seg: int = 8) -> list:
+    """Polyline with every inner corner rounded by an arc of radius r (seg segments per arc); r = 0 → as is."""
+    if r <= 0 or len(points) < 3:
+        return [list(map(float, p)) for p in points]
+    out = [list(map(float, points[0]))]
+    for A, P, B in zip(points, points[1:], points[2:]):
+        u = (A[0] - P[0], A[1] - P[1]); v = (B[0] - P[0], B[1] - P[1])
+        lu, lv = math.hypot(*u), math.hypot(*v)
+        u = (u[0] / lu, u[1] / lu); v = (v[0] / lv, v[1] / lv)
+        th = math.acos(max(-1.0, min(1.0, u[0] * v[0] + u[1] * v[1])))     # angle between the two legs
+        if th > math.pi - 1e-6:                                            # straight → no arc
+            out.append([float(P[0]), float(P[1])]); continue
+        t = r / math.tan(th / 2)                                           # P → tangent points
+        if t > min(lu, lv) + 1e-6:                                         # (два скругления на одном отрезке не проверяются)
+            raise ValueError(f"скругление {r} не помещается у точки {P}")
+        bis = (u[0] + v[0], u[1] + v[1]); lb = math.hypot(*bis); bis = (bis[0] / lb, bis[1] / lb)
+        d = r / math.sin(th / 2)
+        C = (P[0] + bis[0] * d, P[1] + bis[1] * d)
+        T1 = (P[0] + u[0] * t, P[1] + u[1] * t); T2 = (P[0] + v[0] * t, P[1] + v[1] * t)
+        a1 = math.atan2(T1[1] - C[1], T1[0] - C[0]); a2 = math.atan2(T2[1] - C[1], T2[0] - C[0])
+        da = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi                 # short way round
+        out += [[C[0] + r * math.cos(a1 + da * i / seg), C[1] + r * math.sin(a1 + da * i / seg)] for i in range(seg + 1)]
+    out.append(list(map(float, points[-1])))
+    return [[round(x, 2), round(y, 2)] for x, y in out]
+
+
+def expand_path(part: dict, errors: list, where: str) -> None:
+    """Part laid along a line: path {points: [[x, y], …], fillet: r (0), width: мм поперёк линии}.
+    Adds path_pts (corners rounded), outline (контур полосы шириной width — для DXF и 3D) and rect = its bounding box."""
+    pa = part.get("path")
+    if pa is None:
+        return
+    pts = pa.get("points") if isinstance(pa, dict) else None
+    if not (isinstance(pts, list) and len(pts) >= 2 and all(isinstance(p, list) and len(p) == 2 for p in pts)
+            and isinstance(pa.get("width"), (int, float)) and pa["width"] > 0
+            and isinstance(pa.get("fillet", 0), (int, float)) and pa.get("fillet", 0) >= 0):
+        errors.append(f"{where}: path = {{points: [[x, y], …] (≥2), width > 0, fillet ≥ 0}}"); return
+    try:
+        pp = fillet_path(pts, pa.get("fillet", 0))
+    except ValueError as e:
+        errors.append(f"{where}: {e}"); return
+    poly = LineString(pp).buffer(pa["width"] / 2, cap_style=2, join_style=2, mitre_limit=3)
+    part["path_pts"] = pp
+    part["outline"] = [[round(x, 2), round(y, 2)] for x, y in list(poly.exterior.coords)[:-1]]
+    part["rect"] = [round(v, 2) for v in poly.bounds]
 
 
 def part_when(part: dict):
