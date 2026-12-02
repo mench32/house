@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "40"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "43"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -216,6 +216,8 @@ def apply_materials(mats, assign, highlight=False):
         elif kind == "hardware": keys, var = [f"openings.{ob['id']}.hardware", "openings.hardware"], None
         elif kind == "builtin_body":  keys, var = [f"builtin.{ob['id']}.body", "builtin.body"], None
         elif kind == "builtin_front": keys, var = [f"builtin.{ob['id']}.front", "builtin.front"], None
+        elif kind == "builtin_plinth": keys, var = [f"builtin.{ob['id']}.plinth", "builtin.plinth",
+                                                    f"builtin.{ob['id']}.body", "builtin.body"], None
         elif kind == "builtin_handle": keys, var = [f"builtin.{ob['id']}.handle", "builtin.handle"], None
         elif kind == "railing_glass": keys, var = [f"railing.{ob['id']}.glass", "railing.glass", "openings.glass"], None
         elif kind == "furniture":
@@ -623,11 +625,17 @@ def build_builtin(root, data):
         else:                                         # cabinet / wardrobe
             pl = b.get("plinth", 0)
             body, strip = _strip_front(r, f, T)
-            if pl:                                    # recessed plinth (60 mm behind the fronts)
-                pb, _ = _strip_front(body, f, 60)
-                prism(f"Цоколь_{b['id']}", _rect(*pb), [], z0, z0 + pl, coll, {"kind": "builtin_body", **base})
-            prism(f"Корпус_{b['id']}", _rect(*body), [], z0 + pl, z1, coll, {"kind": "builtin_body", **base})
-            doors = _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1, coll, {"kind": "builtin_front", **base})
+            if pl:                                    # recessed plinth: plinth_recess mm behind the door faces (default 18 + 60)
+                pb, _ = _strip_front(body, f, b.get("plinth_recess", T + 60) - T)
+                prism(f"Цоколь_{b['id']}", _rect(*pb), [], z0, z0 + pl, coll, {"kind": "builtin_plinth", **base})
+            gg = b.get("grip_gap", 0)                 # handleless: fronts stop gg below the top, body recessed there
+            if gg:
+                gb, _ = _strip_front(body, f, 20)
+                prism(f"Корпус_{b['id']}", _rect(*body), [], z0 + pl, z1 - gg, coll, {"kind": "builtin_body", **base})
+                prism(f"Корпус_{b['id']}_щель", _rect(*gb), [], z1 - gg, z1, coll, {"kind": "builtin_body", **base})
+            else:
+                prism(f"Корпус_{b['id']}", _rect(*body), [], z0 + pl, z1, coll, {"kind": "builtin_body", **base})
+            doors = _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1 - gg + 3 if gg else z1, coll, {"kind": "builtin_front", **base})
             if b.get("handles"):
                 _handles(f"Ручка_{b['id']}", doors, f, b["handles"], coll, {"kind": "builtin_handle", **base})
 

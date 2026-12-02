@@ -218,6 +218,12 @@ def load_model() -> Model:
         if hs is not None and (not isinstance(hs, list) or len(hs) != int(b.get("doors", 2))
                                or any(h not in ("left", "right") for h in hs)):
             errors.append(f"встроенное {bid}: handles — список left | right, по одному на каждую из doors створок")
+        gg = b.get("grip_gap")
+        if gg is not None and not (isinstance(gg, (int, float)) and 0 <= gg < 200):
+            errors.append(f"встроенное {bid}: grip_gap — высота щели над фасадами, мм (0…200)")
+        pr = b.get("plinth_recess")
+        if pr is not None and not (isinstance(pr, (int, float)) and 18 <= pr < 200):
+            errors.append(f"встроенное {bid}: plinth_recess — от лица фасадов до цоколя, мм (18…200)")
         if b.get("room") and b["room"] in rooms:
             if not rooms[b["room"]].poly.buffer(5).contains(box(*r)):
                 errors.append(f"встроенное {bid}: не помещается в помещение {b['room']} (залезает в стену?)")
