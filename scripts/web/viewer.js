@@ -28,7 +28,13 @@ renderer.toneMapping = THREE.NeutralToneMapping;       // Khronos PBR Neutral: �
 renderer.toneMappingExposure = 1.0;
 renderer.shadowMap.enabled = true;                       // тени используются только в режиме «Только из окон»
 renderer.shadowMap.type = THREE.PCFShadowMap;            // + radius → размытые края теней
+renderer.shadowMap.autoUpdate = false;                   // квартира неподвижна: тени считаются заново только после изменений (sceneChanged)
 document.body.appendChild(renderer.domElement);
+
+// ── рисуем только когда что-то изменилось (меньше нагрев): камера сдвинулась или вызван invalidate / sceneChanged ──
+let needsRender = true, hoverDirty = true;                // hoverDirty — сдвинулись камера / мышь или поменялась сцена: проверить дверь под курсором
+function invalidate() { needsRender = true; }                                    // картинка изменилась, тени — нет (яркость, размер окна)
+function sceneChanged() { renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ecf1);
@@ -101,6 +107,8 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
       rooms.push({ id: u.id, name: u.name || u.id, area: u.area_m2, outdoor: u.id && u.id.startsWith('VER'), box, mesh: o });
     }
   });
+  // модель неподвижна: матрицы деталей не пересчитываются каждый кадр (едущие предметы — updateFollow сам вызывает updateMatrix)
+  root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
   const box = new THREE.Box3().setFromObject(root);
   box.getCenter(center); size = box.getSize(new THREE.Vector3()).length();
 
@@ -127,6 +135,7 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
   }, 300);
   const cam = qs.get('cam');
   if (cam) { const v = cam.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); }
+  sceneChanged();
 }, undefined, (err) => { hint.textContent = 'Не удалось загрузить apt205.glb — откройте через ./view.sh'; console.error(err); });
 
 // ── перегородка из ламелей (SLATS1): толщина слайдером, зазор = толщине ─────────
@@ -199,6 +208,7 @@ function setSlatSize(t) {
   }
   colliderBoxes = null;                                    // габариты препятствий пересчитать
   updateFollow();
+  sceneChanged();
   try { localStorage.setItem('apt205.slat_size', String(t)); } catch (e) {}
 }
 // ── привязка (follow): предмет едет по x вслед за восточным краем видимых деталей других предметов ─────────
@@ -231,9 +241,10 @@ function updateFollow() {
     }
     const x = edge.get(key);
     f.node.position.x = f.x0 + (isFinite(x) ? x - f.anchor * MM : 0);
-    f.node.updateMatrixWorld(true);
+    f.node.updateMatrix(); f.node.updateMatrixWorld(true);  // matrixAutoUpdate выключен — матрицу обновляем сами
   }
   colliderBoxes = null;                                    // габариты препятствий пересчитать
+  sceneChanged();
 }
 function addSlatSlider(box) {                              // под переключателем «Перегородка»
   const lab = document.createElement('label');
@@ -251,8 +262,23 @@ function addSlatSlider(box) {                              // под перек�
 
 // ── зеркала: материал M_mirror → настоящее отражение (Reflector) на наружной грани ──
 let mirrorEnv = null;                                      // окружение для зеркал (работает в любом браузере)
+const reflectors = [];                                     // {ref, live, pts: точки на зеркале (мир)}
+const mirrorWalls = [];                                    // стены — заслоняют зеркала
+const sightRay = new THREE.Raycaster();
+function updateMirrorSight() {                             // live = из камеры видна хоть одна точка зеркала (сквозь проём, не через стену)
+  if (!reflectors.length) return;
+  const ws = mirrorWalls.filter(shown), from = camera.position, d = new THREE.Vector3();
+  for (const R of reflectors) {
+    R.live = !ws.length || R.pts.some((p) => {
+      d.subVectors(p, from); const dist = d.length(); if (dist < 1e-3) return true;
+      sightRay.set(from, d.divideScalar(dist)); sightRay.far = dist;
+      return sightRay.intersectObjects(ws, false).length === 0;
+    });
+  }
+}
 function buildMirrors(root) {
   if (!mirrorEnv) mirrorEnv = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.02).texture;
+  root.traverse((o) => { if (o.isMesh && dataOf(o).kind === 'wall') mirrorWalls.push(o); });
   const mirrors = [];
   root.traverse((o) => { if (o.isMesh && o.material && /mirror/i.test(o.material.name || '')) mirrors.push(o); });
   for (const m of mirrors) {
@@ -274,6 +300,14 @@ function buildMirrors(root) {
     else if (ax === 'z') ref.rotation.y = sign > 0 ? 0 : Math.PI;
     else ref.rotation.x = -sign * Math.PI / 2;
     ref.userData = { ...dataOf(m) };
+    // отражение пересчитываем, только если зеркало видно хоть краем (не закрыто стенами); иначе — прошлое отражение, его всё равно не видно
+    ref.updateMatrixWorld(true);
+    const R = { ref, live: true, pts: [] };
+    for (const fx of [-0.48, 0, 0.48]) for (const fy of [-0.48, 0, 0.48])
+      R.pts.push(new THREE.Vector3(fx * w, fy * h, 0.01).applyMatrix4(ref.matrixWorld));   // сетка 3 × 3 точек в 1 см перед зеркалом
+    const update = ref.onBeforeRender;
+    ref.onBeforeRender = (...a) => { if (R.live) update.apply(ref, a); };
+    reflectors.push(R);
     // сама панель тоже зеркальная (запасной вариант, если живое отражение не поддерживается браузером)
     m.material = new THREE.MeshStandardMaterial({ color: 0xc3ccd2, metalness: 0.15, roughness: 0.12, envMap: mirrorEnv, envMapIntensity: 1.2 });
     scene.add(ref);                                          // мировые координаты; галочка слоя скрывает через groups
@@ -318,6 +352,7 @@ function setLight(m) {
   updateHemi();
   indoor.visible = !win && mode === 'walk';
   scene.background.set(win ? 0xcfd8e3 : 0xe9ecf1);
+  sceneChanged();
 }
 
 // ── двери и окна: клик — открыть / закрыть (два положения, без анимации; сквозь двери можно ходить, как раньше) ──
@@ -325,6 +360,7 @@ function setDoor(key, state) {
   const d = doors.get(key); if (!d) return;
   d.state = state;
   for (const m of d.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
+  sceneChanged();
 }
 const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
 const pickRay = new THREE.Raycaster();
@@ -373,12 +409,13 @@ function toggleDoorAt(nx, ny) {
 let modelRoot = null;
 
 // ── интерфейс ──────────────────────────────────────────
-function setVisible(name, on) { groupOn.set(name, on); for (const m of groups.get(name) || []) m.visible = on && variantOk(m); }
+function setVisible(name, on) { groupOn.set(name, on); for (const m of groups.get(name) || []) m.visible = on && variantOk(m); sceneChanged(); }
 function setOption(id, value) {           // value: true|false (галочка) или id варианта (выбор)
   const opt = options.get(id); if (!opt) return;
   opt.value = value;
   for (const m of opt.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
   updateFollow();
+  sceneChanged();
   try { localStorage.setItem('apt205.opt.' + id, opt.choices ? value : (value ? '1' : '0')); } catch (e) {}
 }
 
@@ -439,7 +476,7 @@ function setMode(m) {
   for (const id of ['orbit', 'top', 'walk']) document.getElementById('m-' + id).classList.toggle('on', id === m);
   const ceil = m === 'walk';
   setCheckbox('Потолок', ceil);
-  indoor.visible = m === 'walk' && lightMode === 'lamps'; updateHemi();
+  indoor.visible = m === 'walk' && lightMode === 'lamps'; updateHemi(); sceneChanged();
   cross.style.display = 'none';
   frame();
   document.body.classList.toggle('touch-walk', TOUCH && m === 'walk');
@@ -526,7 +563,7 @@ document.getElementById('l-lamps').onclick = () => setLight('lamps');
 document.getElementById('l-windows').onclick = () => setLight('windows');
 const exp = document.getElementById('exposure');                     // ползунок яркости (запоминается в браузере)
 try { const v = localStorage.getItem('apt205.exposure2'); if (v) exp.value = v; } catch (e) {}
-const applyExposure = () => { renderer.toneMappingExposure = +exp.value; try { localStorage.setItem('apt205.exposure2', exp.value); } catch (e) {} };
+const applyExposure = () => { renderer.toneMappingExposure = +exp.value; invalidate(); try { localStorage.setItem('apt205.exposure2', exp.value); } catch (e) {} };
 exp.addEventListener('input', applyExposure); applyExposure();
 renderer.domElement.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && !walk.isLocked) walk.lock(); });
 walk.addEventListener('lock', () => { cross.style.display = 'block'; });
@@ -548,11 +585,13 @@ renderer.domElement.addEventListener('pointerup', (e) => {
 // подсказка: прицел / курсор над дверью (проверка ~8 раз в секунду)
 let hoverT = 0, mouseNdc = null;
 renderer.domElement.addEventListener('pointermove', (e) => {
+  hoverDirty = true;
   mouseNdc = e.pointerType === 'mouse' ? [e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1] : null;
 });
-renderer.domElement.addEventListener('pointerleave', () => { mouseNdc = null; });
+renderer.domElement.addEventListener('pointerleave', () => { mouseNdc = null; hoverDirty = true; });
 function updateHover() {
-  const now = performance.now(); if (now - hoverT < 120) return; hoverT = now;
+  if (!hoverDirty) return;
+  const now = performance.now(); if (now - hoverT < 120) return; hoverT = now; hoverDirty = false;
   if (walk.isLocked) { cross.classList.toggle('act', !!doorAt(0, 0)); return; }
   renderer.domElement.style.cursor = (mode !== 'walk' && mouseNdc && doorAt(...mouseNdc)) ? 'pointer' : '';
 }
@@ -628,11 +667,18 @@ function stepWalk(dt) {
 
 // ── цикл ───────────────────────────────────────────────
 const clock = new THREE.Clock();
+const lastView = new THREE.Matrix4(), lastProj = new THREE.Matrix4();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mode === 'walk' && (walk.isLocked || TOUCH)) stepWalk(dt);
   if (orbit.enabled) orbit.update();
+  camera.updateMatrixWorld();
+  const moved = !camera.matrixWorld.equals(lastView) || !camera.projectionMatrix.equals(lastProj);
+  if (moved) { lastView.copy(camera.matrixWorld); lastProj.copy(camera.projectionMatrix); hoverDirty = true; }
   updateHover();
+  if (!moved && !needsRender) return;                      // ничего не изменилось — прошлый кадр остаётся на экране
+  needsRender = false;
+  updateMirrorSight();
   renderer.render(scene, camera);
 });
 // в режимах обзора сдвигаем картинку вправо, чтобы модель не пряталась под панелью
@@ -642,5 +688,6 @@ function frame() {
   if (mode !== 'walk' && W > 640) camera.setViewOffset(W, H, -135, 0, W, H); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
   renderer.setSize(W, H);
+  invalidate();
 }
 addEventListener('resize', frame);
