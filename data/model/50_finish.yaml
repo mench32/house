@@ -14,7 +14,7 @@
 # assign: что → материал. Более конкретный ключ важнее общего.
 #   wall_faces.<room>  — стороны стен, обращённые в помещение <room> (напр. wall_faces.WC1)
 #   walls.<id> / walls.<type> / walls.*  — стены целиком
-#   floor.<room> / floor.*, ceiling.<room> / ceiling.*
+#   floor.<room> / floor.*, ceiling.<room> / ceiling.* (у балкона с крышей — низ плиты), roof / roof.<room> — верх и торцы плиты крыши
 #   openings.frame, openings.<id>.frame, openings.glass, openings.<id>.glass,
 #   openings.leaf, openings.<id>.leaf (полотна дверей), openings.windowsill / openings.<id>.windowsill, openings.hardware / openings.<id>.hardware (ручки), floor.threshold (пол в дверных проёмах), railing
 #   skirting / skirting.<room> — вертикальные грани плинтуса; skirting.top / skirting.<room>.top — верхняя грань
@@ -96,6 +96,8 @@ materials:
   curtain_mustard: {color: "#C49A4E", roughness: 0.95, src: user_photo}     # штора в гостиной — горчичная (по картинке IKEA от пользователя)
   tulle_white:     {color: "#F7F6F2", alpha: 0.45, roughness: 0.9, src: user} # тюль белый полупрозрачный (прозрачность — допущение)
   curtain_rail:    {color: "#F1F1EF", roughness: 0.5, src: assumed}          # карниз VIDGA — белый
+  acacia_stain:    {color: "#8A6446", roughness: 0.6, src: assumed}          # IKEA NÄMMARÖ: массив акации, светло-коричневая морилка (оттенок — условно)
+  cushion_beige:   {color: "#D9CFBC", roughness: 0.95, src: user}            # подушки NÄMMARÖ (Frösön/Duvholmen) — бежевые (оттенок — допущение)
   glass:       {color: "#BFD9E6", alpha: 0.3, roughness: 0.05, src: assumed}
   glass_frosted: {color: "#E8EEF0", alpha: 0.8, roughness: 0.6, src: user}     # матовое стекло перегородки GLASS1 (санузел 2); прозрачность и оттенок — допущение
   flush_chrome:  {color: "#D6D8DA", metallic: 1.0, roughness: 0.1, src: user}   # кнопки смыва унитазов — серебристый хром, глянец (со слов 2026-12-02)
@@ -111,6 +113,8 @@ assign:
   skirting: tile                           # плинтус: вертикальная грань — та же напольная плитка (7 см на стене)
   skirting.top: wall_white                 # верхняя (горизонтальная) грань плинтуса — белая, как стена
   ceiling.*: ceiling
+  ceiling.VER_SW: wood                     # большой балкон: потолок (низ плиты крыши) деревянный — как мебель/двери
+  roof: ceiling                            # верх и торцы плиты крыши балконов — белые
   openings.frame: frame
   openings.WN1.frame: frame_black          # окна
   openings.WN2.frame: frame_black

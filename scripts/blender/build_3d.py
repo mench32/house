@@ -10,7 +10,7 @@ Units in geometry.json: mm. Blender scene: metres internally, displayed in mm.
 """
 import sys, json, pathlib, math
 import bpy, bmesh
-from mathutils import Vector
+from mathutils import Vector, Matrix
 from mathutils.geometry import tessellate_polygon
 
 argv = sys.argv[sys.argv.index("--") + 1:]
@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "44"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "45"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -238,6 +238,12 @@ def apply_materials(mats, assign, highlight=False):
         mid = resolve(assign, keys)
         if highlight and kind == "frame" and ob.get("assumed"): mid = "assumed_highlight"
         m = mats.get(mid, var)
+        if kind == "ceiling" and ob.get("roof"):  # roof slab: ceiling.<room> only on the underside; top and edges — roof
+            rest = mats.get(resolve(assign, [f"roof.{ob['id']}", "roof", "ceiling.*"]), var)
+            ob.data.materials.clear()
+            for x in (m, rest): ob.data.materials.append(x)
+            for poly in ob.data.polygons: poly.material_index = 0 if poly.normal.z < -0.5 else 1
+            continue
         if m: ob.data.materials.clear(); ob.data.materials.append(m)
 
 
@@ -299,7 +305,7 @@ def build_shell(root, data):
     for rf in data.get("roofs", []):      # roof slab over a balcony (outline along the railing glass)
         for k, p in enumerate(rf["polygons"]):
             prism(f"Крыша_{rf['room']}" + (f".{k + 1}" if k else ""), p["outer"], p["holes"], rf["z0"], rf["z1"], cc,
-                  {"kind": "ceiling", "id": rf["room"], "name": rf["name"]})
+                  {"kind": "ceiling", "id": rf["room"], "name": rf["name"], "roof": True})
 
 
 def obox(name, o, u0, u1, v0, v1, z0, z1, coll, props):
@@ -818,6 +824,19 @@ def follow_anchor(data, ids):
     return max(p["rect"][2] for g in data if g["id"] in ids for p in g.get("parts", []) if in_default_variant(g, p))
 
 
+TILT_DIRS = {"n": (0, 1), "s": (0, -1), "e": (1, 0), "w": (-1, 0)}
+
+
+def tilt(ob, rect, z0, tl):
+    """Tilt a part: its top leans toward tl['to'] (n|s|e|w) by tl['angle']°; pivot — the centre of the part's rect in plan
+    at height tl['z'] (default: the part's bottom z0). Axis = z × d, so the up vector turns toward d (Rodrigues)."""
+    dx, dy = TILT_DIRS[tl["to"]]
+    p = Vector(((rect[0] + rect[2]) / 2 * S, (rect[1] + rect[3]) / 2 * S, tl.get("z", z0) * S))
+    R = Matrix.Rotation(math.radians(tl["angle"]), 4, Vector((-dy, dx, 0)))
+    ob.data.transform(Matrix.Translation(p) @ R @ Matrix.Translation(-p))
+    ob["tilt"] = json.dumps(tl)
+
+
 def build_furniture(root, data, group="Мебель"):
     coll = get_coll(group, root)
     for f in data:
@@ -863,6 +882,8 @@ def build_furniture(root, data, group="Мебель"):
             if part.get("slat"):           # ламель параметрической перегородки: просмотрщик пересчитывает толщину
                 props.update(slat=part["slat"])
             ob = make(f"{f['id']}_{part.get('name', k + 1)}", _rect(*part["rect"]), [], part["z0"], part["z1"], coll, props)
+            if part.get("tilt"):           # наклон: поворот вокруг горизонтальной оси через центр низа детали
+                tilt(ob, part["rect"], part["z0"], part["tilt"])
             if not in_default_variant(f, part):
                 ob.hide_render = True; ob.hide_set(True)   # не вариант по умолчанию → не в рендерах (в .glb уходит)
 

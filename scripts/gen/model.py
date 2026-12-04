@@ -311,6 +311,11 @@ def load_model() -> Model:
                                                for k in ("stile", "rail", "pitch", "blade", "angle"))
                                        and lv["angle"] < 90):
                 errors.append(f"мебель {fid}/{part.get('name')}: louver = {{face: e|w|n|s, stile, rail, pitch, blade > 0, angle 0…90}}")
+            tl = part.get("tilt")                # наклон детали (только 3D): верх уходит в сторону to на angle°
+            if tl is not None and not (isinstance(tl, dict) and tl.get("to") in DIRS
+                                       and isinstance(tl.get("angle"), (int, float)) and 0 < tl["angle"] < 45
+                                       and isinstance(tl.get("z", 0), (int, float))):
+                errors.append(f"мебель {fid}/{part.get('name')}: tilt = {{to: n|s|e|w, angle: 0…45, z?: высота оси}}")
             shape = Polygon(part["outline"]) if "outline" in part else box(*r)
             if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(shape):
                 errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
@@ -373,6 +378,8 @@ def expand_slats(f: dict, errors: list) -> None:
     f["parts"] = parts
 
 
+DIRS = {"n": (0, 1), "s": (0, -1), "e": (1, 0), "w": (-1, 0)}   # стороны света → единичный вектор на плане
+
 SEAT_FACES = {   # куда смотрит сидящий → (lx, ly) шаблона в смещение от точки at (шаблон смотрит на −y)
     "s": lambda lx, ly: (lx, ly), "n": lambda lx, ly: (-lx, -ly),
     "w": lambda lx, ly: (ly, -lx), "e": lambda lx, ly: (-ly, lx)}
@@ -400,6 +407,9 @@ def expand_seats(f: dict, errors: list) -> None:
             part = {**t, "name": f"{pl.get('name', f'Стул{k}')}_{t.get('name', '')}",
                     "rect": [at[0] + min(a[0], b[0]), at[1] + min(a[1], b[1]),
                              at[0] + max(a[0], b[0]), at[1] + max(a[1], b[1])]}
+            if isinstance(t.get("tilt"), dict) and t["tilt"].get("to") in DIRS:   # наклон поворачивается вместе с предметом
+                d = rot(*DIRS[t["tilt"]["to"]])
+                part["tilt"] = {**t["tilt"], "to": next(k for k, v in DIRS.items() if v == d)}
             if "when" in pl:
                 part["when"] = pl["when"]
             parts.append(part)

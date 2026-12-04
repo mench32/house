@@ -16,6 +16,9 @@
 #     rail сверху/снизу; ламели шириной blade под angle° к горизонтали, шаг ~pitch, наружный край ниже); face — куда смотрит
 #     наружная сторона, тонкая сторона rect — толщина полотна (только 3D; в DXF — прямоугольник)
 #   option.click: false — клик по предмету не переключает его галочку (открываются только дверцы)
+#   tilt: {to: n|s|e|w, angle, z?} — у детали: наклон (только 3D; в DXF — прямоугольник rect): верх уходит в сторону to
+#     на angle°, ось горизонтальная, через центр rect на плане на высоте z (по умолчанию z0). У деталей одного наклонного
+#     узла (спинка) — одинаковые z и центр rect поперёк оси, тогда они поворачиваются вместе. В seats поворачивается с предметом.
 # ─────────────────────────────────────────────────────────────
 
 furniture:
@@ -758,3 +761,167 @@ furniture:
       - {name: Профиль_пол_З_нар,  rect: [7297.5, -1885, 7300, -1550],   z0: 0, z1: 15, material: profile_grey}
       - {name: Профиль_пол_З_вн,   rect: [7308, -1885, 7310.5, -1550],   z0: 0, z1: 15, material: profile_grey}
       - {name: Профиль_пол_З_дно,  rect: [7300, -1897, 7308, -1550],     z0: 0, z1: 3,  material: profile_grey}
+
+  # ── Большой балкон: уличная модульная мебель IKEA NÄMMARÖ, массив акации, светло-коричневая морилка ──
+  # Модуль = сидушка (seat section 81×81, 605.949.32) + спинка (backrest 77×56, 005.949.30); вместе — «modular easy chair
+  #   81 cm» (796.074.73). Габариты IKEA (ikea.com/ie, 2026-12-04): сидушка 810 × 810, высота 300; спинка 770 × 120 × 560;
+  #   кресло в сборе 810 × 920 × 700, т.е. спинка наклонена назад и выступает за сидушку на ~110.
+  # Конструкция — условно (по фото, деталей на сайте нет): ножки 45 × 45, царги 22 (верхние z 200…300, нижние 40…80),
+  #   9 ламелей 64 вдоль глубины (верх 300), опорная планка по центру. Спинка: 2 стойки 45 × 40 и 5 горизонтальных реек 70,
+  #   низ стоек z 140 за задней царгой (y 812…852), наклон 7° (→ глубина 920, верх ~696, как у IKEA).
+  # Подушки бежевые (со слов; размеры — допущение): сиденье 800 × 800 × 100, спинка 770 × 120 × 320 (наклон как у спинки).
+  # Сидушки и спинки — два предмета с одинаковыми шаблонами мест (seats): спинка ставится к модулю тем же at/face, что и
+  #   у сидушки; к боковой стороне модуля (угол, боковушка) — at = середина противоположной стороны сидушки, face — от спинки
+  #   (как будто модуль смотрит в ту сторону); модуль без спинки — просто
+  #   не ставить спинку. Шаблон: лицом к −y, передний край y 0, x −405…405, сидушка до y 810, спинка за ней.
+  # Раскладка (2026-12-04, со слов): 3 модуля углом в юго-восточном углу балкона (стены E5 — грань x 3000, B1 — грань y −8300).
+  #   Средний (угловой) — две спинки: к E5 и к B1; верх спинок в ~30 от стен (спинка выступает за сидушку на 110).
+  #   Сидушка угла: x 2050…2860, y −8160…−7350. Север (вдоль E5): y −7350…−6540, лицом на запад — заходит на 220 за южный
+  #   край двери D8 (y −6760) перед проёмом (проход остаётся 1920). Запад (вдоль B1): x 1240…2050, лицом на север.
+  #   Подушки спинок углового модуля в углу пересекаются (~70 × 70) — допущение, как прижатые.
+  - id: NAMMARO_SEAT
+    desc: "IKEA NÄMMARÖ сидушка 81×81, уличная, акация светло-коричневая + бежевая подушка"
+    room: VER_SW
+    src: {size: ikea, position: assumed, color: assumed, parts: assumed, cushion: user}
+    option: &nammaro_opt
+      id: balcony_set
+      label: "Мебель большого балкона"
+      default: m63
+      choices:
+        - {id: m63, label: "NÄMMARÖ 63 (меньше)"}
+        - {id: m81, label: "NÄMMARÖ 81 (большие)"}
+    seats:
+      template:
+        - {name: Ножка_ПЛ,    rect: [-405,   0, -360,  45], z0: 0,   z1: 300, material: acacia_stain}
+        - {name: Ножка_ПП,    rect: [ 360,   0,  405,  45], z0: 0,   z1: 300, material: acacia_stain}
+        - {name: Ножка_ЗЛ,    rect: [-405, 765, -360, 810], z0: 0,   z1: 300, material: acacia_stain}
+        - {name: Ножка_ЗП,    rect: [ 360, 765,  405, 810], z0: 0,   z1: 300, material: acacia_stain}
+        - {name: Царга_П,     rect: [-360,   0,  360,  22], z0: 200, z1: 280, material: acacia_stain}
+        - {name: Царга_З,     rect: [-360, 788,  360, 810], z0: 200, z1: 280, material: acacia_stain}
+        - {name: Царга_Л,     rect: [-405,  45, -383, 765], z0: 200, z1: 300, material: acacia_stain}
+        - {name: Царга_Пр,    rect: [ 383,  45,  405, 765], z0: 200, z1: 300, material: acacia_stain}
+        - {name: Опора,       rect: [ -15,  22,   15, 788], z0: 230, z1: 280, material: acacia_stain}
+        - {name: Низ_П,       rect: [-360,   0,  360,  22], z0: 40,  z1: 80,  material: acacia_stain}
+        - {name: Низ_З,       rect: [-360, 788,  360, 810], z0: 40,  z1: 80,  material: acacia_stain}
+        - {name: Низ_Л,       rect: [-405,  45, -383, 765], z0: 40,  z1: 80,  material: acacia_stain}
+        - {name: Низ_Пр,      rect: [ 383,  45,  405, 765], z0: 40,  z1: 80,  material: acacia_stain}
+        - {name: Ламель_1,  rect: [-345.6, 0, -281.6, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_2,  rect: [-267.2, 0, -203.2, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_3,  rect: [-188.8, 0, -124.8, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_4,  rect: [-110.4, 0, -46.4, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_5,  rect: [-32, 0, 32, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_6,  rect: [46.4, 0, 110.4, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_7,  rect: [124.8, 0, 188.8, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_8,  rect: [203.2, 0, 267.2, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_9,  rect: [281.6, 0, 345.6, 810], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Подушка,     rect: [-400,   5,  400, 805], z0: 300, z1: 400, material: cushion_beige, round: {r: 30}}
+      places:
+        - {name: Угол,   at: [2050, -7755], face: w, when: [m81]}
+        - {name: Север,  at: [2050, -6945], face: w, when: [m81]}
+        - {name: Запад,  at: [1645, -7350], face: n, when: [m81]}
+
+  - id: NAMMARO_BACK
+    desc: "IKEA NÄMMARÖ спинка 77×56, уличная, акация светло-коричневая + бежевая подушка"
+    room: VER_SW
+    src: {size: ikea, position: assumed, color: assumed, parts: assumed, angle: assumed, cushion: user}
+    option: *nammaro_opt
+    seats:
+      template:
+        - {name: Стойка_Л,   rect: [-385, 812, -340, 852], z0: 140, z1: 700, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Стойка_П,   rect: [ 340, 812,  385, 852], z0: 140, z1: 700, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_1,    rect: [-340, 822, 340, 842], z0: 180, z1: 250, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_2,    rect: [-340, 822, 340, 842], z0: 292, z1: 362, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_3,    rect: [-340, 822, 340, 842], z0: 405, z1: 475, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_4,    rect: [-340, 822, 340, 842], z0: 517, z1: 587, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_5,    rect: [-340, 822, 340, 842], z0: 630, z1: 700, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Подушка,    rect: [-385, 720,  385, 840], z0: 400, z1: 720, material: cushion_beige, round: {r: 30}, tilt: {to: n, angle: 7}}
+      places:
+        - {name: Угол_восток, at: [2050, -7755], face: w, when: [m81]}    # к стене E5
+        - {name: Угол_юг,     at: [2455, -7350], face: n, when: [m81]}    # к стене B1: at — середина северного края угловой сидушки
+        - {name: Север,       at: [2050, -6945], face: w, when: [m81]}
+        - {name: Запад,       at: [1645, -7350], face: n, when: [m81]}
+
+  # ── NÄMMARÖ стандартного размера («modular easy chair 63 cm», 395.291.56) — вариант m63 переключателя «Мебель большого
+  #   балкона» (вариант 81 выше сохранён — m81). Габариты IKEA (ikea.com/ie, 2026-12-04): сидушка 63×63 (105.102.99)
+  #   630 × 630, высота 300; спинка 60×56 (605.103.05) 600 × 120 × 560; кресло в сборе 630 × 740 × 700 — спинка
+  #   выступает на 110, как у 81 (тот же наклон 7°). Конструкция — как у 81, уменьшенная: 7 ламелей 60, стойки спинки
+  #   у краёв 600. Подушки бежевые: сиденье 620 × 620 × 100, спинка 600 × 120 × 320 (допущение).
+  # Раскладка (со слов, 2026-12-04): те же 3 модуля углом в юго-восточном углу, угловой — с двумя спинками (к E5 и B1),
+  #   верх спинок в ~30 от стен. Угловая сидушка: x 2230…2860, y −8160…−7530. Север (вдоль E5): y −7530…−6900, лицом на
+  #   запад — до края двери D8 (y −6760) остаётся 140, проём свободен. Запад (вдоль B1): x 1600…2230, лицом на север.
+  #   + 4-й (со слов): ещё один вдоль B1 западнее, x 970…1600, лицом на север, тоже с двумя спинками — к B1 и с западного
+  #   торца (боковушка, как у дивана; верх боковушки x ~860, до бортика R1 — грань x 200 — остаётся ~660).
+  #   Боковушку с северного торца (у двери D8) пробовали и убрали (со слов, 2026-12-04): at [2545, −7530], face: s.
+  #   + стол по центру (со слов): «стол — такая же сидушка, без спинки и подушки». Поэтому сидушки (каркасы) — отдельно от
+  #   подушек (NAMMARO63_CUSHION): стол — место в NAMMARO63_SEAT без подушки. Стол x 1300…1930 (по центру западного ряда
+  #   970…2230), y −7230…−6600: от передних краёв дивана по 300 (до ряда вдоль B1 — y −7530, до ряда вдоль E5 — x 2230).
+  - id: NAMMARO63_SEAT
+    desc: "IKEA NÄMMARÖ сидушка 63×63, уличная, акация светло-коричневая (каркас; одна — как стол)"
+    room: VER_SW
+    src: {size: ikea, position: user, color: assumed, parts: assumed, cushion: user}
+    option: *nammaro_opt
+    seats:
+      template:
+        - {name: Ножка_ПЛ,    rect: [-315,   0, -270,  45], z0: 0,   z1: 300, material: acacia_stain}
+        - {name: Ножка_ПП,    rect: [ 270,   0,  315,  45], z0: 0,   z1: 300, material: acacia_stain}
+        - {name: Ножка_ЗЛ,    rect: [-315, 585, -270, 630], z0: 0,   z1: 300, material: acacia_stain}
+        - {name: Ножка_ЗП,    rect: [ 270, 585,  315, 630], z0: 0,   z1: 300, material: acacia_stain}
+        - {name: Царга_П,     rect: [-270,   0,  270,  22], z0: 200, z1: 280, material: acacia_stain}
+        - {name: Царга_З,     rect: [-270, 608,  270, 630], z0: 200, z1: 280, material: acacia_stain}
+        - {name: Царга_Л,     rect: [-315,  45, -293, 585], z0: 200, z1: 300, material: acacia_stain}
+        - {name: Царга_Пр,    rect: [ 293,  45,  315, 585], z0: 200, z1: 300, material: acacia_stain}
+        - {name: Опора,       rect: [ -15,  22,   15, 608], z0: 230, z1: 280, material: acacia_stain}
+        - {name: Низ_П,       rect: [-270,   0,  270,  22], z0: 40,  z1: 80,  material: acacia_stain}
+        - {name: Низ_З,       rect: [-270, 608,  270, 630], z0: 40,  z1: 80,  material: acacia_stain}
+        - {name: Низ_Л,       rect: [-315,  45, -293, 585], z0: 40,  z1: 80,  material: acacia_stain}
+        - {name: Низ_Пр,      rect: [ 293,  45,  315, 585], z0: 40,  z1: 80,  material: acacia_stain}
+        - {name: Ламель_1,  rect: [-255, 0, -195, 630], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_2,  rect: [-180, 0, -120, 630], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_3,  rect: [-105, 0, -45, 630], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_4,  rect: [-30, 0, 30, 630], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_5,  rect: [45, 0, 105, 630], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_6,  rect: [120, 0, 180, 630], z0: 280, z1: 300, material: acacia_stain}
+        - {name: Ламель_7,  rect: [195, 0, 255, 630], z0: 280, z1: 300, material: acacia_stain}
+      places:
+        - {name: Угол,   at: [2230, -7845], face: w, when: [m63]}
+        - {name: Север,  at: [2230, -7215], face: w, when: [m63]}
+        - {name: Запад,  at: [1915, -7530], face: n, when: [m63]}
+        - {name: Запад_2, at: [1285, -7530], face: n, when: [m63]}
+        - {name: Стол,    at: [1615, -6600], face: n, when: [m63]}    # стол: та же сидушка, без спинки и подушки
+
+  - id: NAMMARO63_CUSHION
+    desc: "IKEA NÄMMARÖ подушка сиденья 62×62, бежевая (на сидушки 63×63)"
+    room: VER_SW
+    src: {size: assumed, position: user, color: user}
+    option: *nammaro_opt
+    seats:
+      template:
+        - {name: Подушка,     rect: [-310,   5,  310, 625], z0: 300, z1: 400, material: cushion_beige, round: {r: 30}}
+      places:
+        - {name: Угол,    at: [2230, -7845], face: w, when: [m63]}
+        - {name: Север,   at: [2230, -7215], face: w, when: [m63]}
+        - {name: Запад,   at: [1915, -7530], face: n, when: [m63]}
+        - {name: Запад_2, at: [1285, -7530], face: n, when: [m63]}
+
+  - id: NAMMARO63_BACK
+    desc: "IKEA NÄMMARÖ спинка 60×56, уличная, акация светло-коричневая + бежевая подушка"
+    room: VER_SW
+    src: {size: ikea, position: user, color: assumed, parts: assumed, angle: assumed, cushion: user}
+    option: *nammaro_opt
+    seats:
+      template:
+        - {name: Стойка_Л,   rect: [-300, 632, -255, 672], z0: 140, z1: 700, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Стойка_П,   rect: [ 255, 632,  300, 672], z0: 140, z1: 700, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_1,    rect: [-255, 642, 255, 662], z0: 180, z1: 250, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_2,    rect: [-255, 642, 255, 662], z0: 292, z1: 362, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_3,    rect: [-255, 642, 255, 662], z0: 405, z1: 475, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_4,    rect: [-255, 642, 255, 662], z0: 517, z1: 587, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Рейка_5,    rect: [-255, 642, 255, 662], z0: 630, z1: 700, material: acacia_stain, tilt: {to: n, angle: 7, z: 140}}
+        - {name: Подушка,    rect: [-300, 540,  300, 660], z0: 400, z1: 720, material: cushion_beige, round: {r: 30}, tilt: {to: n, angle: 7}}
+      places:
+        - {name: Угол_восток, at: [2230, -7845], face: w, when: [m63]}    # к стене E5
+        - {name: Угол_юг,     at: [2545, -7530], face: n, when: [m63]}    # к стене B1: at — середина северного края угловой сидушки
+        - {name: Север,       at: [2230, -7215], face: w, when: [m63]}
+        - {name: Запад,       at: [1915, -7530], face: n, when: [m63]}
+        - {name: Запад_2,     at: [1285, -7530], face: n, when: [m63]}
+        - {name: Запад_2_бок, at: [1600, -7845], face: e, when: [m63]}    # боковушка с западного торца: at — середина восточного края сидушки
