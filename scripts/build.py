@@ -2,13 +2,45 @@
 
     .venv/bin/python -I scripts/build.py [OUT_DIR]      (default: build/)
 
-Outputs: apt205_plan.dxf, apt205_plan_with_scan.dxf (+ scan_underlay.png), geometry.json, summary.txt
+Outputs: apt205_plan.dxf, apt205_plan_with_scan.dxf (+ scan_underlay.png), geometry.json, summary.txt,
+         site.json (слой 60 — участок/пейзаж, только для просмотрщика)
 """
-import sys, pathlib
+import sys, pathlib, json
+import yaml
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from gen.model import load_model, walls_by_type, ModelError, ROOT
 from gen.export_dxf import export_dxf
 from gen.export_geometry import export_geometry
+
+
+def export_site(path):
+    """Слой 60 (участок, пейзаж): YAML → JSON для просмотрщика; {value, src} → value.
+    Рельеф (site.terrain) → terrain.bin рядом: кольца высот Int16 в дециметрах, подряд."""
+    src = ROOT / "data" / "model" / "60_site.yaml"
+    data = yaml.safe_load(src.read_text()) if src.exists() else {}
+    def flat(v):                                   # убрать src; {value: x} → x
+        if not isinstance(v, dict): return v
+        v = {k: x for k, x in v.items() if k != "src"}
+        return v["value"] if set(v) == {"value"} else v
+    site = {k: flat(v) for k, v in (data.get("site") or {}).items()}
+    t = site.get("terrain")
+    if t:
+        import numpy as np
+        from gen.terrain import build_rings
+        try:
+            h0, rings = build_rings(site["location"]["lat"], site["location"]["lon"], t)
+        except FileNotFoundError as e:
+            print("Рельеф пропущен:", e); site.pop("terrain")
+        else:
+            blob, off = [], 0
+            for r, h in zip(t["rings"], rings):
+                a = np.round(h * 10).astype("<i2"); blob.append(a.tobytes())
+                r.update(n=int(a.shape[0]), offset=off); off += a.size
+            (path.parent / "terrain.bin").write_bytes(b"".join(blob))
+            t.update(h0=round(h0, 2), scale=0.1, file="terrain.bin")
+            print(f"Рельеф: высота земли у дома {h0:.1f} м, колец {len(rings)}, точек {off}, "
+                  f"мин/макс {min(float(h.min()) for h in rings):.0f}/{max(float(h.max()) for h in rings):.0f} м")
+    path.write_text(json.dumps({"site": site}, ensure_ascii=False, indent=1))
 
 
 def main():
@@ -22,6 +54,7 @@ def main():
     from gen.export_dxf import SCAN
     e2 = export_dxf(m, out / "apt205_plan_with_scan.dxf", with_scan=True) if SCAN.exists() else "нет скана (пропущено)"
     hashes = export_geometry(m, out / "geometry.json")
+    export_site(out / "site.json")
 
     lines = ["Квартира 205 — сводка сборки", ""]
     indoor = sum(r.poly.area for r in m.rooms.values() if not r.outdoor) / 1e6

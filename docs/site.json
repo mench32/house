@@ -1,0 +1,46 @@
+{
+ "site": {
+  "north": 118,
+  "location": {
+   "lat": 34.7436036,
+   "lon": 33.1561686
+  },
+  "floor_above_ground": 3150,
+  "sun": {
+   "date": "today",
+   "time": "14:00"
+  },
+  "terrain": {
+   "rings": [
+    {
+     "half": 1920,
+     "step": 15,
+     "zoom": 13,
+     "n": 257,
+     "offset": 0
+    },
+    {
+     "half": 7680,
+     "step": 60,
+     "zoom": 12,
+     "n": 257,
+     "offset": 66049
+    },
+    {
+     "half": 30000,
+     "step": 240,
+     "zoom": 10,
+     "n": 251,
+     "offset": 132098
+    }
+   ],
+   "curvature": true,
+   "sea_level": 0,
+   "haze_from": 300,
+   "haze_to": 24000,
+   "h0": 133.49,
+   "scale": 0.1,
+   "file": "terrain.bin"
+  }
+ }
+}

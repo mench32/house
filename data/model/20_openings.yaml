@@ -23,7 +23,7 @@
 #             ширина как у боковин рамы створки, делят стекло на равные части (1 — посередине)
 # slide     — раздвижная дверь-купе с полотном на стене: {side: left|right — с какой стороны стены
 #             висит полотно, to: start|end — куда уезжает при открытии, state: open|closed}
-# reveal    — рама окна/стеклянной двери утоплена: {side: left|right — от какой грани стены (относительно
+# reveal    — рама окна/двери утоплена (у глухой двери тогда не обкладка на всю стену, а коробка-профиль): {side: left|right — от какой грани стены (относительно
 #             направления обхода точек стены), depth: мм — глубина откоса до рамы}. Нет → рама по центру стены
 # windowsill — подоконник у утопленного окна (со стороны reveal): {protrude: мм — выступ от стены, ears: мм — заход
 #             за откосы с каждой стороны, thickness: мм — толщина доски}; верх доски = sill. Нет полей → 20 / 50 / 20
@@ -41,7 +41,11 @@
 openings:
   # --- двери ---
   # D1 высота (замер 2026-11-28): 2270 по коробке без наличника, полотно ~2220 (= 2270 − профиль рамы 50)
-  - {id: D1, desc: "Вход",                      wall: P1, offset: 6910, width: 850,  template: door_entrance, hinge: start, swing: right, height: 2270, handle: lever, src: plan, assumed: []}
+  # D1 (со слов 2026-12-04): дверь прижата к углу — коробка упирается в восточную стену (грань x 10400) →
+  #   offset = 6685 (восточный участок P1) + 125 (полстены) = 6810. Ширина 910 — по стандарту квартиры (820 / 910), входная — широкая; не замер.
+  #   Изнутри не утоплена (со слов 2026-12-04): коробка (профиль 70) вровень с внутренней гранью, снаружи (left = юг,
+  #   лестничная площадка) откос 250 − 70 = 180; закрытое полотно — в коробке, открытое — от её грани в квартиру.
+  - {id: D1, desc: "Вход",                      wall: P1, offset: 6810, width: 910,  template: door_entrance, hinge: start, swing: right, height: 2270, reveal: {side: left, depth: 180}, handle: lever, src: user, assumed: [width, reveal]}
   - {id: D2, desc: "Холл → спальня 1",          wall: I1, offset: 3200, width: 750,  template: door,          hinge: end,   swing: right, handle: lever, src: plan, assumed: [height]}
   - {id: D3, desc: "Холл → спальня 2",          wall: I5, offset: 2230, width: 770,  template: door,          hinge: end,   swing: left, handle: lever, src: plan, assumed: [height]}
   - {id: D4, desc: "Спальня 2 → санузел 1",     wall: I2, offset: 70,   width: 860,  template: door,          hinge: start, swing: left, handle: lever, src: plan, assumed: [height]}

@@ -117,7 +117,9 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
     const l = new THREE.PointLight(0xfff1e0, 3.5, 7, 1.6); l.position.set(c.x, 2.6, c.z); indoor.add(l);
   }
   buildDaylight();
-  buildMirrors(root);                                      // живое отражение + серая глянцевая подложка
+  fetch('site.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null)   // пейзаж: нет файла — нет пейзажа
+    .then((j) => { if (j && j.site) buildLandscape(j.site); }).catch((e) => console.warn('site.json', e));
+  buildMirrors(root);                                     // живое отражение + серая глянцевая подложка
   initSlats(root);                                         // перегородка: ламели пересчитываются по толщине
   initFollow(root);                                        // стол со стульями едет вслед за диваном и ламелями
   buildUI();
@@ -339,6 +341,129 @@ function buildDaylight() {
   }
 }
 
+// ── пейзаж вокруг (слой 60_site.yaml → site.json + terrain.bin): небо с солнцем, настоящий рельеф, дымка ──
+// Сторона света: north — угол по часовой от верха листа (+Y плана = −z в three) до севера.
+// Своя сцена и своя камера (видно до ~60 км): рисуется первой, потом глубина сбрасывается и поверх — квартира.
+const outdoor = new THREE.Scene();
+const farCam = new THREE.PerspectiveCamera();
+const landscape = new THREE.Group(); outdoor.add(landscape);
+let landscapeOn = true, landscapeShown = false, siteInfo = null;
+try { landscapeOn = localStorage.getItem('apt205.landscape') !== '0'; } catch (e) {}
+const HORIZON = new THREE.Color(0xd9e3ea), ZENITH = new THREE.Color(0x5d93cf);   // цвет неба у горизонта и в зените
+
+function compass(deg) {                                    // направление по компасу (0 — север, 90 — восток) → вектор three
+  const a = THREE.MathUtils.degToRad(siteInfo.north + deg);
+  return new THREE.Vector3(Math.sin(a), 0, -Math.cos(a));
+}
+// положение солнца (упрощённо, точность ~1°): азимут от севера по часовой и высота, градусы
+function sunPosition(lat, lon, date, hours, tz) {
+  const doy = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 864e5);
+  const B = 2 * Math.PI * (doy - 81) / 364;
+  const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);          // уравнение времени, мин
+  const decl = THREE.MathUtils.degToRad(23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365));
+  const solar = hours + (4 * (lon - 15 * tz) + eot) / 60;                               // истинное солнечное время, ч
+  const H = THREE.MathUtils.degToRad(15 * (solar - 12)), phi = THREE.MathUtils.degToRad(lat);
+  const el = Math.asin(Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H));
+  const az = Math.atan2(-Math.sin(H), Math.tan(decl) * Math.cos(phi) - Math.sin(phi) * Math.cos(H));
+  return { az: (THREE.MathUtils.radToDeg(az) + 360) % 360, el: THREE.MathUtils.radToDeg(el) };
+}
+function sunDirection(s) {                                 // s.sun: {date: today | "MM-DD", time: "HH:MM"}
+  const now = new Date(), cfg = s.sun || {};
+  const date = cfg.date && cfg.date !== 'today' ? new Date(now.getFullYear(), +cfg.date.split('-')[0] - 1, +cfg.date.split('-')[1]) : now;
+  const [hh, mm] = String(cfg.time || '14:00').split(':').map(Number);
+  const tz = date.getMonth() >= 3 && date.getMonth() <= 9 ? 3 : 2;                    // Кипр: летнее время ≈ апрель–октябрь
+  const p = sunPosition(s.location.lat, s.location.lon, date, hh + mm / 60, tz);
+  const el = THREE.MathUtils.degToRad(Math.max(p.el, 1));
+  const d = compass(p.az).multiplyScalar(Math.cos(el)); d.y = Math.sin(el);
+  return { dir: d.normalize(), az: p.az, el: p.el };
+}
+
+// цвет рельефа по высоте и уклону (временно, до спутниковой окраски): море, пляж, сухая трава, кустарник, камень, лес в горах
+const T_SEA = new THREE.Color(0x3f7391), T_SAND = new THREE.Color(0xcfc09a), T_DRY = new THREE.Color(0xb5a676),
+      T_SCRUB = new THREE.Color(0x868654), T_ROCK = new THREE.Color(0x9d907c), T_FOREST = new THREE.Color(0x56633f);
+function terrainColor(h, slope, sea, c) {
+  if (h < sea - 0.5) return c.copy(T_SEA);
+  c.copy(T_DRY).lerp(T_SCRUB, THREE.MathUtils.smoothstep(slope, 0.05, 0.3));
+  c.lerp(T_FOREST, THREE.MathUtils.smoothstep(h, 500, 1000));
+  c.lerp(T_ROCK, THREE.MathUtils.smoothstep(slope, 0.5, 0.9) * 0.8);
+  return c.lerp(T_SAND, 1 - THREE.MathUtils.smoothstep(h, sea + 2, sea + 6));
+}
+// кольца рельефа: сетки высот вокруг дома (x — восток, строка — север), внутреннее кольцо вырезано из внешнего
+async function loadTerrain(s) {
+  const t = s.terrain;
+  const all = new Int16Array(await (await fetch(t.file + '?v=' + Date.now())).arrayBuffer());
+  const g = new THREE.Group(), sea = t.sea_level || 0, c = new THREE.Color();
+  g.rotation.y = -THREE.MathUtils.degToRad(s.north);       // север (−z сетки) → по компасу
+  g.position.set(center.x, -t.h0 - (s.floor_above_ground || 3150) * MM, center.z);   // земля у дома — на этаж ниже пола
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  t.rings.forEach((r, k) => {
+    const n = r.n, st = r.step, H = (i, j) => all[r.offset + j * n + i] * t.scale, inner = k ? t.rings[k - 1].half : -1;
+    const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const v = j * n + i, h = H(i, j);
+      pos[v * 3] = -r.half + i * st; pos[v * 3 + 1] = h; pos[v * 3 + 2] = r.half - j * st;   // z = −север
+      const sx = (H(Math.min(i + 1, n - 1), j) - H(Math.max(i - 1, 0), j)) / (2 * st);
+      const sy = (H(i, Math.min(j + 1, n - 1)) - H(i, Math.max(j - 1, 0))) / (2 * st);
+      terrainColor(h, Math.hypot(sx, sy), sea, c); col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
+    }
+    const idx = [];
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const e0 = -r.half + i * st, n0 = -r.half + j * st;
+      if (e0 >= -inner && e0 + st <= inner && n0 >= -inner && n0 + st <= inner) continue;   // под внутренним кольцом
+      const a = j * n + i, b = a + 1, cc = a + n, d = cc + 1;
+      idx.push(a, b, cc, b, d, cc);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo, mat));
+  });
+  landscape.add(g);
+  sceneChanged();
+}
+
+function buildLandscape(s) {
+  siteInfo = s;
+  const sun = sunDirection(s);
+  // небо: сфера вокруг камеры, всегда позади всего (глубина = дальняя плоскость)
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { sunDir: { value: sun.dir }, horizon: { value: HORIZON }, zenith: { value: ZENITH } },
+    vertexShader: `varying vec3 vDir;
+      void main() { vDir = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); gl_Position.z = gl_Position.w * 0.99999; }`,
+    fragmentShader: `uniform vec3 sunDir, horizon, zenith; varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float up = max(d.y, 0.0);
+        vec3 c = mix(horizon, zenith, pow(up, 0.55));
+        float cs = max(dot(d, sunDir), 0.0);
+        c += vec3(1.0, 0.93, 0.8) * (pow(cs, 12.0) * 0.18 + pow(cs, 200.0) * 0.5);        // ореол вокруг солнца
+        c = mix(c, vec3(1.0, 0.98, 0.92) * 4.0, smoothstep(0.99985, 0.9999, cs));          // диск солнца
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  sky.frustumCulled = false; sky.renderOrder = -1;
+  landscape.add(sky);
+  // свет улицы — свой, от солнца пейзажа; на квартиру не влияет
+  const sunL = new THREE.DirectionalLight(0xfff2df, 2.6); sunL.position.copy(sun.dir).multiplyScalar(1000);
+  outdoor.add(sunL, new THREE.HemisphereLight(0xcfe0f2, 0x8c7c62, 1.1));
+  const t = s.terrain || {};
+  outdoor.fog = new THREE.Fog(HORIZON, t.haze_from || 800, t.haze_to || 32000);
+  if (s.terrain) loadTerrain(s).catch((e) => console.warn('terrain', e));
+  window.apt205.sun = sun;                                  // для отладки: азимут и высота солнца
+  updateLandscape();
+}
+function updateLandscape() {
+  const on = !!siteInfo && landscapeOn && mode !== 'top';  // на виде сверху (план) — без пейзажа
+  landscapeShown = on;
+  document.getElementById('credit').style.display = on ? '' : 'none';
+  sceneChanged();
+}
+
 // общий рассеянный фон: при обзоре/сверху ламп нет — фон сильнее, чтобы белые стены были белыми
 function updateHemi() { hemi.intensity = lightMode === 'windows' ? 0.55 : (mode === 'walk' ? 1.3 : 2.2); }
 
@@ -478,6 +603,7 @@ function setMode(m) {
   setCheckbox('Потолок', ceil);
   indoor.visible = m === 'walk' && lightMode === 'lamps'; updateHemi(); sceneChanged();
   cross.style.display = 'none';
+  updateLandscape();
   frame();
   document.body.classList.toggle('touch-walk', TOUCH && m === 'walk');
   if (m === 'walk') {
@@ -565,6 +691,12 @@ const exp = document.getElementById('exposure');                     // полз
 try { const v = localStorage.getItem('apt205.exposure2'); if (v) exp.value = v; } catch (e) {}
 const applyExposure = () => { renderer.toneMappingExposure = +exp.value; invalidate(); try { localStorage.setItem('apt205.exposure2', exp.value); } catch (e) {} };
 exp.addEventListener('input', applyExposure); applyExposure();
+const landEl = document.getElementById('landscape');                 // галочка «Пейзаж» (запоминается в браузере)
+landEl.checked = landscapeOn;
+landEl.addEventListener('change', () => {
+  landscapeOn = landEl.checked; updateLandscape();
+  try { localStorage.setItem('apt205.landscape', landscapeOn ? '1' : '0'); } catch (e) {}
+});
 renderer.domElement.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && !walk.isLocked) walk.lock(); });
 walk.addEventListener('lock', () => { cross.style.display = 'block'; });
 walk.addEventListener('unlock', () => { cross.style.display = 'none'; cross.classList.remove('act'); });
@@ -679,7 +811,15 @@ renderer.setAnimationLoop(() => {
   if (!moved && !needsRender) return;                      // ничего не изменилось — прошлый кадр остаётся на экране
   needsRender = false;
   updateMirrorSight();
-  renderer.render(scene, camera);
+  if (landscapeShown) {                                    // сначала улица своей камерой (до 70 км), потом квартира поверх
+    farCam.copy(camera); farCam.near = 1; farCam.far = 70000; farCam.updateProjectionMatrix();
+    const bg = scene.background; scene.background = null;  // фон-цвет квартиры стёр бы улицу
+    renderer.autoClear = false; renderer.clear();
+    renderer.render(outdoor, farCam);
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+    renderer.autoClear = true; scene.background = bg;
+  } else renderer.render(scene, camera);
 });
 // в режимах обзора сдвигаем картинку вправо, чтобы модель не пряталась под панелью
 function frame() {

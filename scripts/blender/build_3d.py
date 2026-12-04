@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "43"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "44"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -394,11 +394,12 @@ def build_openings(root, data):
             c.display_type = "WIRE"; c.hide_render = True; c.hide_set(True)
         w, z0, z1, t = o["width"], o["z0"], o["z1"], o["wall_thickness"]
         is_door = o["template"] != "window"
-        # frame: windows/glazed doors — slim profile in the wall centre; solid doors — jamb lining over the full wall depth
-        v = fd / 2 if (o["glass"] or not is_door) else t / 2 + 10
-        vc = 0                                        # frame centre across the wall (left normal +)
+        # frame: windows/glazed doors — slim profile in the wall centre; solid doors — jamb lining over the full wall depth,
+        # or (with reveal) a slim profile flush with the other face, like a glazed door
         rv = o.get("reveal")
-        if rv and (o["glass"] or not is_door):        # frame set back rv.depth from the wall face on rv.side
+        v = fd / 2 if (o["glass"] or not is_door or rv) else t / 2 + 10
+        vc = 0                                        # frame centre across the wall (left normal +)
+        if rv:                                        # frame set back rv.depth from the wall face on rv.side
             vc = (1 if rv["side"] == "left" else -1) * (t / 2 - rv["depth"] - fd / 2)
         va_, vb_ = vc - v, vc + v
         pr = {"kind": "frame", **base}
@@ -454,11 +455,11 @@ def build_openings(root, data):
             lw, top = w - 2 * fw, z1 - fw
             sg = 1 if o["swing"] == "left" else -1
             u0, u1 = (fw, fw + LT) if o["hinge"] == "start" else (w - fw - LT, w - fw)
-            va, vb = sorted([sg * (v + 1), sg * (v + 1 + lw)])
+            va, vb = sorted([vc + sg * (v + 1), vc + sg * (v + 1 + lw)])     # open: from the frame face (vc — reveal)
             uh, e = (fw, 1) if o["hinge"] == "start" else (w - fw, -1)
-            leafM = {"closed": lambda a, n, z: Wm(uh + e * a, n, z),
-                     "open": lambda a, n, z: Wm((u0 + u1) / 2 + n, sg * (v + 1 + a), z)}
-            for state, (a0, a1, b0, b1) in {"closed": (fw, w - fw, -LT / 2, LT / 2), "open": (u0, u1, va, vb)}.items():
+            leafM = {"closed": lambda a, n, z: Wm(uh + e * a, vc + n, z),
+                     "open": lambda a, n, z: Wm((u0 + u1) / 2 + n, vc + sg * (v + 1 + a), z)}
+            for state, (a0, a1, b0, b1) in {"closed": (fw, w - fw, vc - LT / 2, vc + LT / 2), "open": (u0, u1, va, vb)}.items():
                 tag = "" if state == dflt else "_alt"
                 objs = [obox(f"Полотно_{o['id']}{tag}", o, a0, a1, b0, b1, z0 + 10, top, cl, st(lp, o["id"], state, dflt))]
                 if hd:                                # handles on both faces, 60 from the latch edge

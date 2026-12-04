@@ -32,6 +32,7 @@
   #cross.act { width: 16px; height: 16px; margin: -8px 0 0 -8px; background: transparent;          /* прицел на двери / окне */
            border: 2px solid rgba(255,255,255,.95); box-shadow: 0 0 0 1px rgba(0,0,0,.45), inset 0 0 0 1px rgba(0,0,0,.45); }
   #toggle { display: none; }
+  #credit { position: absolute; right: 8px; bottom: 6px; font-size: 10px; color: rgba(31,35,40,.6); pointer-events: none; }
   /* сенсорное управление в режиме «Ходить»: джойстик слева внизу, взгляд — пальцем по экрану */
   #joy { position: absolute; left: calc(24px + env(safe-area-inset-left)); bottom: calc(28px + env(safe-area-inset-bottom));
          width: 132px; height: 132px; border-radius: 50%; background: rgba(31,35,40,.28); border: 2px solid rgba(255,255,255,.55);
@@ -71,6 +72,7 @@
     <button id="l-windows">Только из окон</button>
   </div>
   <label style="margin-top:8px">Яркость <input type="range" id="exposure" min="0.4" max="1.6" step="0.05" value="1" style="flex:1"></label>
+  <label title="Небо, солнце и земля вокруг дома. На виде «Сверху» не показывается"><input type="checkbox" id="landscape" checked> Пейзаж снаружи</label>
   <h2>Слои</h2>
   <div id="layers"></div>
   <h2 id="options-h">Варианты</h2>
@@ -82,6 +84,7 @@
 <button id="toggle">☰</button>
 <div id="cross"></div>
 <div id="joy"><div class="knob"></div></div>
+<div id="credit" style="display:none">Рельеф: SRTM / AWS Terrain Tiles (Mapzen)</div>
 <div id="hint">Загрузка модели…</div>
 <script type="module" src="viewer.js"></script>
 </body>
