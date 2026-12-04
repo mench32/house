@@ -5,6 +5,7 @@ import { PointerLockControls } from 'three/addons/controls/PointerLockControls.j
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
 const EYE = 1.7;          // высота камеры в режиме «Ходить», м (со слов: на уровне человека 170 см)
 const SPEED = 1.8;        // скорость ходьбы, м/с (Shift — ×2)
@@ -39,7 +40,7 @@ function sceneChanged() { renderer.shadowMap.needsUpdate = true; needsRender = t
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ecf1);
 const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 300);
-window.apt205 = { camera };                                // для отладки из консоли браузера
+window.apt205 = { camera, scene };                                // для отладки из консоли браузера
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0xf2eee8, 1.3); scene.add(hemi);
 const sun = new THREE.DirectionalLight(0xfff8ee, 0.9); sun.position.set(-8, 14, 10); scene.add(sun);
@@ -317,28 +318,58 @@ function buildMirrors(root) {
   }
 }
 
-// ── дневной свет: по прожектору с тенями снаружи каждого стекла, светит внутрь ──
+// ── дневной свет: солнце (одна тень на всю квартиру) + мягкий свет неба у каждого окна ──
+// Солнце светит сквозь стёкла (они тень не дают), стены, рамы, мебель и потолок — дают.
+// Направление — по времени суток (слайдер «Время», считается как солнце на небе пейзажа).
+const SUN_IN = 3.0;                                        // сила прямого солнца в квартире (при высоте > ~8°)
+const SKY_IN = 6.0;                                        // яркость неба в окне (RectAreaLight) днём
+const HEMI_DAY = 1.1;                                      // общий рассеянный свет днём (вместо отражений от стен и пола)
+const skyLights = [];
+let skyK = 1;                                              // доля дневного света неба: 1 — день, меньше — у горизонта
+RectAreaLightUniformsLib.init();
+const sunIn = new THREE.DirectionalLight(0xfff1dc, SUN_IN);
+sunIn.castShadow = true;
+sunIn.shadow.mapSize.set(TOUCH ? 2048 : 4096, TOUCH ? 2048 : 4096);   // квартира ~20 м → ~5 мм на точку тени (телефон — 1 см)
+sunIn.shadow.bias = -0.0002; sunIn.shadow.normalBias = 0.03; sunIn.shadow.radius = 3;
+daylight.add(sunIn, sunIn.target);
+let sunInDir = new THREE.Vector3(-0.4, 0.75, 0.5).normalize();   // пока нет site.json — условно
+function placeSunIn() {                                    // ортокамера тени — вокруг всей модели, со стороны солнца
+  const r = size / 2 + 0.5;
+  sunIn.target.position.copy(center);
+  sunIn.position.copy(center).addScaledVector(sunInDir, r + 2);
+  const c = sunIn.shadow.camera;
+  c.left = c.bottom = -r; c.right = c.top = r; c.near = 0.5; c.far = 2 * r + 4;
+  c.updateProjectionMatrix();
+  sunIn.target.updateMatrixWorld(); sunIn.updateMatrixWorld();
+}
 function buildDaylight() {
+  // потолок в «Обзоре» скрыт, но солнце сверху он всё равно должен закрывать: его копия, которая видна только тени
+  const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  for (const m of groups.get('Потолок') || []) {
+    const g = new THREE.Mesh(m.geometry, ghost);
+    g.matrixAutoUpdate = false; g.matrix.copy(m.matrixWorld); g.matrixWorld.copy(m.matrixWorld);
+    g.castShadow = true; g.receiveShadow = false;
+    daylight.add(g);
+  }
+  placeSunIn();
+  // свет неба: светящийся прямоугольник размером с остекление проёма, светит внутрь (мягко, без пятен, без теней)
+  const byOpening = new Map();                             // id проёма → общий габарит его стёкол
   for (const g of glassPanes) {
-    const b = new THREE.Box3().setFromObject(g);
+    const id = dataOf(g).id || g.uuid;
+    if (!byOpening.has(id)) byOpening.set(id, new THREE.Box3());
+    byOpening.get(id).expandByObject(g);
+  }
+  for (const b of byOpening.values()) {
     const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
     // нормаль стекла — самая тонкая сторона; внутрь — в сторону центра квартиры
     const n = s.x < s.z ? new THREE.Vector3(Math.sign(center.x - c.x) || 1, 0, 0)
                         : new THREE.Vector3(0, 0, Math.sign(center.z - c.z) || 1);
-    const area = Math.max(s.x, s.z) * s.y;                 // площадь проёма, м²
-    // прямой свет неба: прожектор снаружи, мягкий край, с тенями (стены не пропускают)
-    const spot = new THREE.SpotLight(0xfff4e8, 13 * area, 16, THREE.MathUtils.degToRad(58), 1.0, 1.4);
-    spot.position.copy(c).addScaledVector(n, -2.6).add(new THREE.Vector3(0, 1.2, 0));
-    spot.target.position.copy(c).addScaledVector(n, 3).add(new THREE.Vector3(0, -1.0, 0));
-    spot.castShadow = true;
-    spot.shadow.mapSize.set(1024, 1024); spot.shadow.camera.near = 0.3; spot.shadow.camera.far = 14;
-    spot.shadow.bias = -0.0004; spot.shadow.normalBias = 0.02; spot.shadow.radius = 7;   // мягкий край тени
-    daylight.add(spot, spot.target);
-    // отражённый свет: мягкое свечение внутри у окна (от освещённого пола и откосов), без теней, недалеко
-    const bounce = new THREE.PointLight(0xfff3e6, 3 * area, 6, 1.5);
-    bounce.position.copy(c).addScaledVector(n, 1.0).add(new THREE.Vector3(0, -0.2, 0));
-    daylight.add(bounce);
+    const L = new THREE.RectAreaLight(0xeef3ff, SKY_IN, Math.max(s.x, s.z), s.y);
+    L.position.copy(c).addScaledVector(n, 0.05);
+    L.lookAt(L.position.clone().add(n));
+    daylight.add(L); skyLights.push(L);
   }
+  window.apt205.skyLights = skyLights;                     // для отладки из консоли
 }
 
 // ── пейзаж вокруг (слой 60_site.yaml → site.json + terrain.bin): небо с солнцем, настоящий рельеф, дымка ──
@@ -367,16 +398,64 @@ function sunPosition(lat, lon, date, hours, tz) {
   const az = Math.atan2(-Math.sin(H), Math.tan(decl) * Math.cos(phi) - Math.sin(phi) * Math.cos(H));
   return { az: (THREE.MathUtils.radToDeg(az) + 360) % 360, el: THREE.MathUtils.radToDeg(el) };
 }
-function sunDirection(s) {                                 // s.sun: {date: today | "MM-DD", time: "HH:MM"}
+function sunDate(s) {                                      // s.sun.date: today | "MM-DD"
   const now = new Date(), cfg = s.sun || {};
-  const date = cfg.date && cfg.date !== 'today' ? new Date(now.getFullYear(), +cfg.date.split('-')[0] - 1, +cfg.date.split('-')[1]) : now;
-  const [hh, mm] = String(cfg.time || '14:00').split(':').map(Number);
+  return cfg.date && cfg.date !== 'today' ? new Date(now.getFullYear(), +cfg.date.split('-')[0] - 1, +cfg.date.split('-')[1]) : now;
+}
+function sunAt(s, hours) {                                 // местное время, ч → направление на солнце (dir — не ниже 1° над горизонтом)
+  const date = sunDate(s);
   const tz = date.getMonth() >= 3 && date.getMonth() <= 9 ? 3 : 2;                    // Кипр: летнее время ≈ апрель–октябрь
-  const p = sunPosition(s.location.lat, s.location.lon, date, hh + mm / 60, tz);
+  const p = sunPosition(s.location.lat, s.location.lon, date, hours, tz);
   const el = THREE.MathUtils.degToRad(Math.max(p.el, 1));
   const d = compass(p.az).multiplyScalar(Math.cos(el)); d.y = Math.sin(el);
-  return { dir: d.normalize(), az: p.az, el: p.el };
+  return { dir: d.normalize(), az: p.az, el: p.el, hours };
 }
+function sunDirection(s) {                                 // по времени из 60_site.yaml (s.sun.time "HH:MM")
+  const [hh, mm] = String((s.sun || {}).time || '14:00').split(':').map(Number);
+  return sunAt(s, hh + mm / 60);
+}
+function daylightHours(s) {                                // восход и закат (ч), с шагом 5 мин
+  let rise = 6, set = 18;
+  for (let m = 0; m < 1440; m += 5) if (sunAt(s, m / 60).el > 0) { rise = m / 60; break; }
+  for (let m = 1435; m >= 0; m -= 5) if (sunAt(s, m / 60).el > 0) { set = m / 60; break; }
+  return { rise, set };
+}
+// ── время суток (слайдер «Время»): солнце на небе, свет улицы и солнце в квартире ──
+let skyMat = null, outSun = null;
+const hhmm = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+function setSunTime(hours) {
+  if (!siteInfo) return;
+  const p = sunAt(siteInfo, hours);
+  if (skyMat) skyMat.uniforms.sunDir.value.copy(p.dir);
+  if (outSun) outSun.position.copy(p.dir).multiplyScalar(1000);
+  sunInDir.copy(p.dir); placeSunIn();
+  // у горизонта солнце слабеет и желтеет (толща воздуха); за горизонтом — только свет неба
+  const k = THREE.MathUtils.smoothstep(p.el, -0.5, 8);
+  sunIn.intensity = SUN_IN * k;
+  sunIn.color.setRGB(1.0, 0.86 + 0.1 * k, 0.70 + 0.18 * k);
+  // небо: светлеет вместе с подъёмом солнца (у горизонта ~треть дневного)
+  skyK = 0.3 + 0.7 * THREE.MathUtils.smoothstep(p.el, 0, 25);
+  for (const L of skyLights) L.intensity = SKY_IN * skyK;
+  updateHemi();
+  window.apt205.sun = p;                                    // для отладки: азимут и высота солнца
+  const v = document.getElementById('sun-v');
+  if (v) { v.textContent = hhmm(hours); v.parentElement.title = `Солнце: азимут ${p.az.toFixed(0)}°, высота ${p.el.toFixed(0)}° (дата — 60_site.yaml)`; }
+  sceneChanged();
+}
+function initSunSlider(s) {
+  const { rise, set } = daylightHours(s), inp = document.getElementById('sun-time');
+  inp.min = Math.floor(rise * 12) * 5; inp.max = Math.ceil(set * 12) * 5; inp.step = 5;   // минуты от полуночи
+  let m = Math.round(sunDirection(s).hours * 60);
+  try { const v = Number(localStorage.getItem('apt205.sun_time')); if (v) m = v; } catch (e) {}
+  inp.value = Math.min(+inp.max, Math.max(+inp.min, m));
+  inp.addEventListener('input', () => {
+    setSunTime(+inp.value / 60);
+    try { localStorage.setItem('apt205.sun_time', inp.value); } catch (e) {}
+  });
+  setSunTime(+inp.value / 60);
+  updateSunRow();
+}
+function updateSunRow() { document.getElementById('sun-row').style.display = siteInfo && lightMode === 'windows' ? '' : 'none'; }
 
 // цвет рельефа по высоте и уклону (временно, до спутниковой окраски): море, пляж, сухая трава, кустарник, камень, лес в горах
 const T_SEA = new THREE.Color(0x3f7391), T_SAND = new THREE.Color(0xcfc09a), T_DRY = new THREE.Color(0xb5a676),
@@ -428,9 +507,9 @@ function buildLandscape(s) {
   siteInfo = s;
   const sun = sunDirection(s);
   // небо: сфера вокруг камеры, всегда позади всего (глубина = дальняя плоскость)
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMat = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
-    uniforms: { sunDir: { value: sun.dir }, horizon: { value: HORIZON }, zenith: { value: ZENITH } },
+    uniforms: { sunDir: { value: sun.dir.clone() }, horizon: { value: HORIZON }, zenith: { value: ZENITH } },
     vertexShader: `varying vec3 vDir;
       void main() { vDir = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); gl_Position.z = gl_Position.w * 0.99999; }`,
     fragmentShader: `uniform vec3 sunDir, horizon, zenith; varying vec3 vDir;
@@ -449,12 +528,12 @@ function buildLandscape(s) {
   sky.frustumCulled = false; sky.renderOrder = -1;
   landscape.add(sky);
   // свет улицы — свой, от солнца пейзажа; на квартиру не влияет
-  const sunL = new THREE.DirectionalLight(0xfff2df, 2.6); sunL.position.copy(sun.dir).multiplyScalar(1000);
-  outdoor.add(sunL, new THREE.HemisphereLight(0xcfe0f2, 0x8c7c62, 1.1));
+  outSun = new THREE.DirectionalLight(0xfff2df, 2.6); outSun.position.copy(sun.dir).multiplyScalar(1000);
+  outdoor.add(outSun, new THREE.HemisphereLight(0xcfe0f2, 0x8c7c62, 1.1));
   const t = s.terrain || {};
   outdoor.fog = new THREE.Fog(HORIZON, t.haze_from || 800, t.haze_to || 32000);
   if (s.terrain) loadTerrain(s).catch((e) => console.warn('terrain', e));
-  window.apt205.sun = sun;                                  // для отладки: азимут и высота солнца
+  initSunSlider(s);
   updateLandscape();
 }
 function updateLandscape() {
@@ -465,7 +544,7 @@ function updateLandscape() {
 }
 
 // общий рассеянный фон: при обзоре/сверху ламп нет — фон сильнее, чтобы белые стены были белыми
-function updateHemi() { hemi.intensity = lightMode === 'windows' ? 0.55 : (mode === 'walk' ? 1.3 : 2.2); }
+function updateHemi() { hemi.intensity = lightMode === 'windows' ? HEMI_DAY * skyK : (mode === 'walk' ? 1.3 : 2.2); }
 
 function setLight(m) {
   lightMode = m;
@@ -474,6 +553,7 @@ function setLight(m) {
   const win = m === 'windows';
   daylight.visible = win;
   sun.visible = fill.visible = !win;
+  updateSunRow();
   updateHemi();
   indoor.visible = !win && mode === 'walk';
   scene.background.set(win ? 0xcfd8e3 : 0xe9ecf1);

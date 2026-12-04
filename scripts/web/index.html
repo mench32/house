@@ -53,8 +53,8 @@
 </style>
 <script type="importmap">
 { "imports": {
-    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
 } }
 </script>
 </head>
@@ -71,6 +71,7 @@
     <button id="l-lamps" class="on">Как сейчас</button>
     <button id="l-windows">Только из окон</button>
   </div>
+  <label id="sun-row" style="margin-top:8px; display:none">Время <input type="range" id="sun-time" style="flex:1"> <span id="sun-v"></span></label>
   <label style="margin-top:8px">Яркость <input type="range" id="exposure" min="0.4" max="1.6" step="0.05" value="1" style="flex:1"></label>
   <label title="Небо, солнце и земля вокруг дома. На виде «Сверху» не показывается"><input type="checkbox" id="landscape" checked> Пейзаж снаружи</label>
   <h2>Слои</h2>
