@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "45"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "47"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -824,14 +824,61 @@ def follow_anchor(data, ids):
     return max(p["rect"][2] for g in data if g["id"] in ids for p in g.get("parts", []) if in_default_variant(g, p))
 
 
+def profiled(name, rect, pts, coll, props=None):
+    """Side-profile solid: polygon pts [[y, z], …] (mm, plan y and height) extruded along x from rect x0 to x1
+    (plastic brackets of a shoe-cabinet fitting and the like)."""
+    M = lambda a, n, z: (a, n, z)
+    return _mapped_solid(name, M, [[(rect[0], y, z) for y, z in pts], [(rect[2], y, z) for y, z in pts]], coll, props)
+
+
+def chamfered(name, rect, z0, z1, ch, coll, props=None):
+    """Board with one corner cut off by a size × size triangle through its thickness (a finger pull on a door).
+    ch: {x|y: min|max — which end along the board's width, z: min|max — bottom / top, size}; the thickness is the other
+    plan axis."""
+    ax = "x" if "x" in ch else "y"
+    a0, a1, n0, n1 = (rect[0], rect[2], rect[1], rect[3]) if ax == "x" else (rect[1], rect[3], rect[0], rect[2])
+    ca = a0 if ch[ax] == "min" else a1
+    cz = z0 if ch["z"] == "min" else z1
+    s = ch["size"]; da = s if ca == a0 else -s; dz = s if cz == z0 else -s
+    poly = []
+    for a, z in [(a0, z0), (a1, z0), (a1, z1), (a0, z1)]:
+        if (a, z) == (ca, cz):                        # the corner → two points of the cut
+            poly += [(a, z + dz), (a + da, z)] if (a == a0) == (z == z0) else [(a + da, z), (a, z + dz)]
+        else:
+            poly.append((a, z))
+    M = (lambda a, n, z: (a, n, z)) if ax == "x" else (lambda a, n, z: (n, a, z))
+    return _mapped_solid(name, M, [[(a, n0, z) for a, z in poly], [(a, n1, z) for a, z in poly]], coll, props)
+
+
+def grain_uv(ob, rect, z0, z1, g):
+    """Wood grain along axis g (x|y|z) of the part: the texture's grain runs along the image height (v), so v = g.
+    Faces across the grain (end faces / edge banding) — grain along the longer side of that face, like a real edge band."""
+    ext = {"x": rect[2] - rect[0], "y": rect[3] - rect[1], "z": z1 - z0}
+    me = ob.data; uv = me.uv_layers.active
+    for poly in me.polygons:
+        n = poly.normal; ax = "xyz"[max(range(3), key=lambda i: abs(n[i]))]
+        rest = [a for a in "xyz" if a != ax]
+        v = g if g != ax else max(rest, key=lambda a: ext[a])
+        u = next(a for a in rest if a != v)
+        for li in poly.loop_indices:
+            co = me.vertices[me.loops[li].vertex_index].co
+            uv.data[li].uv = (getattr(co, u), getattr(co, v))
+    ob["grain"] = g
+
+
 TILT_DIRS = {"n": (0, 1), "s": (0, -1), "e": (1, 0), "w": (-1, 0)}
 
 
 def tilt(ob, rect, z0, tl):
     """Tilt a part: its top leans toward tl['to'] (n|s|e|w) by tl['angle']°; pivot — the centre of the part's rect in plan
-    at height tl['z'] (default: the part's bottom z0). Axis = z × d, so the up vector turns toward d (Rodrigues)."""
+    at height tl['z'] (default: the part's bottom z0). Axis = z × d, so the up vector turns toward d (Rodrigues).
+    tl['at'] — the axis position in plan instead of the rect centre (y for to n|s, x for e|w): parts of one hinged unit
+    (a tilt-out door with its bin) share at and z and turn about the same axis."""
     dx, dy = TILT_DIRS[tl["to"]]
-    p = Vector(((rect[0] + rect[2]) / 2 * S, (rect[1] + rect[3]) / 2 * S, tl.get("z", z0) * S))
+    cx, cy = (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2
+    if "at" in tl:
+        cx, cy = (cx, tl["at"]) if dx == 0 else (tl["at"], cy)
+    p = Vector((cx * S, cy * S, tl.get("z", z0) * S))
     R = Matrix.Rotation(math.radians(tl["angle"]), 4, Vector((-dy, dx, 0)))
     ob.data.transform(Matrix.Translation(p) @ R @ Matrix.Translation(-p))
     ob["tilt"] = json.dumps(tl)
@@ -851,6 +898,10 @@ def build_furniture(root, data, group="Мебель"):
                 make = lambda n, o, h, a, b, c, p, d=part["drape"]: drape(n, part["rect"], a, b, d["pitch"], d["thickness"], c, p)
             elif part.get("louver"):
                 make = lambda n, o, h, a, b, c, p, lv=part["louver"]: louvered(n, part["rect"], a, b, lv, c, p)
+            elif part.get("profile"):                         # контур сбоку, вытянутый по x (кронштейны фурнитуры)
+                make = lambda n, o, h, a, b, c, p, pf=part["profile"]: profiled(n, part["rect"], pf, c, p)
+            elif part.get("chamfer"):                         # доска со срезанным углом (дверца без ручки)
+                make = lambda n, o, h, a, b, c, p, ch=part["chamfer"]: chamfered(n, part["rect"], a, b, ch, c, p)
             elif part.get("cylinder"):
                 make = lambda n, o, h, a, b, c, p, ax=part["cylinder"], st=bool(part.get("stadium")): cylinder(
                     n, part["rect"], a, b, ax, c, p, stadium=st)
@@ -882,6 +933,8 @@ def build_furniture(root, data, group="Мебель"):
             if part.get("slat"):           # ламель параметрической перегородки: просмотрщик пересчитывает толщину
                 props.update(slat=part["slat"])
             ob = make(f"{f['id']}_{part.get('name', k + 1)}", _rect(*part["rect"]), [], part["z0"], part["z1"], coll, props)
+            if part.get("grain"):          # волокна дерева вдоль оси детали (до наклона: UV поворачиваются вместе с ней)
+                grain_uv(ob, part["rect"], part["z0"], part["z1"], part["grain"])
             if part.get("tilt"):           # наклон: поворот вокруг горизонтальной оси через центр низа детали
                 tilt(ob, part["rect"], part["z0"], part["tilt"])
             if not in_default_variant(f, part):

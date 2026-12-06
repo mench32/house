@@ -63,6 +63,8 @@ materials:
     texture_size_mm: [493, 953]
     roughness: 0.25
     src: {texture: user_photo, texture_size_mm: assumed}
+  board_grey:  {color: "#8E8F8C", roughness: 0.6, src: user}         # низ обувницы SHOE1 — «просто серый» (оттенок — допущение)
+  plastic_grey: {color: "#A9ABAD", roughness: 0.45, src: assumed}    # пластиковые кронштейны фурнитуры обувницы SHOE1 (Hettich 42473) — серый (оттенок — допущение)
   furn_grey:   {color: "#8E8F8C", roughness: 0.6, src: assumed}       # IKEA BRIMNES «серый» — условно
   furn_white:  {color: "#F1F0EB", roughness: 0.5, src: user}           # IKEA HEMNES белая морилка — «кровать белая»
   mattress:    {color: "#EEEDEA", roughness: 0.9, src: assumed}

@@ -303,6 +303,24 @@ def load_model() -> Model:
                 errors.append(f"мебель {fid}/{part.get('name')}: drape = {{pitch > 0, thickness > 0 и меньше толщины rect / path.width}}")
             if part.get("cylinder") not in (None, "x", "y", "z"):
                 errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
+            if part.get("grain") not in (None, "x", "y", "z"):     # направление волокон дерева на детали (только 3D)
+                errors.append(f"мебель {fid}/{part.get('name')}: grain должен быть x, y или z")
+            pf = part.get("profile")             # контур сбоку [[y, z], …], вытянутый по x на rect (только 3D)
+            if pf is not None and not (isinstance(pf, list) and len(pf) >= 3
+                                       and all(isinstance(q, list) and len(q) == 2
+                                               and all(isinstance(c, (int, float)) for c in q) for q in pf)
+                                       and all(r[1] - 0.5 <= q[0] <= r[3] + 0.5 and part["z0"] - 0.5 <= q[1] <= part["z1"] + 0.5
+                                               for q in pf)):
+                errors.append(f"мебель {fid}/{part.get('name')}: profile = [[y, z], …] (≥ 3 точек, внутри rect по y и z0…z1)")
+            ch = part.get("chamfer")             # срез угла треугольником через всю толщину (только 3D)
+            if ch is not None:
+                lat = [k for k in ("x", "y") if k in (ch or {})] if isinstance(ch, dict) else []
+                thin = "y" if (r[3] - r[1]) < (r[2] - r[0]) else "x"
+                ok = (len(lat) == 1 and lat[0] != thin and ch[lat[0]] in ("min", "max") and ch.get("z") in ("min", "max")
+                      and isinstance(ch.get("size"), (int, float)) and ch["size"] > 0
+                      and ch["size"] < min(part["z1"] - part["z0"], (r[2] - r[0]) if lat[0] == "x" else (r[3] - r[1])))
+                if not ok:
+                    errors.append(f"мебель {fid}/{part.get('name')}: chamfer = {{x|y: min|max (вдоль ширины детали), z: min|max, size > 0}}")
             if part.get("stadium") and not part.get("cylinder"):
                 errors.append(f"мебель {fid}/{part.get('name')}: stadium — только вместе с cylinder")
             lv = part.get("louver")              # дверца-жалюзи: рамка + наклонные ламели (только 3D)
@@ -314,8 +332,9 @@ def load_model() -> Model:
             tl = part.get("tilt")                # наклон детали (только 3D): верх уходит в сторону to на angle°
             if tl is not None and not (isinstance(tl, dict) and tl.get("to") in DIRS
                                        and isinstance(tl.get("angle"), (int, float)) and 0 < tl["angle"] < 45
-                                       and isinstance(tl.get("z", 0), (int, float))):
-                errors.append(f"мебель {fid}/{part.get('name')}: tilt = {{to: n|s|e|w, angle: 0…45, z?: высота оси}}")
+                                       and isinstance(tl.get("z", 0), (int, float))
+                                       and isinstance(tl.get("at", 0), (int, float))):
+                errors.append(f"мебель {fid}/{part.get('name')}: tilt = {{to: n|s|e|w, angle: 0…45, z?: высота оси, at?: ось на плане}}")
             shape = Polygon(part["outline"]) if "outline" in part else box(*r)
             if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(shape):
                 errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
@@ -407,9 +426,15 @@ def expand_seats(f: dict, errors: list) -> None:
             part = {**t, "name": f"{pl.get('name', f'Стул{k}')}_{t.get('name', '')}",
                     "rect": [at[0] + min(a[0], b[0]), at[1] + min(a[1], b[1]),
                              at[0] + max(a[0], b[0]), at[1] + max(a[1], b[1])]}
+            if t.get("profile") is not None:
+                errors.append(f"мебель {fid}: seats.template/{t.get('name')}: profile в seats не поддерживается")
+            if isinstance(t.get("tilt"), dict) and "at" in t["tilt"]:
+                errors.append(f"мебель {fid}: seats.template/{t.get('name')}: tilt.at в seats не поддерживается")
             if isinstance(t.get("tilt"), dict) and t["tilt"].get("to") in DIRS:   # наклон поворачивается вместе с предметом
                 d = rot(*DIRS[t["tilt"]["to"]])
                 part["tilt"] = {**t["tilt"], "to": next(k for k, v in DIRS.items() if v == d)}
+            if t.get("grain") in ("x", "y") and rot(1, 0)[0] == 0:          # поворот на 90°: волокна x ↔ y
+                part["grain"] = "y" if t["grain"] == "x" else "x"
             if "when" in pl:
                 part["when"] = pl["when"]
             parts.append(part)
