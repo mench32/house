@@ -14,7 +14,9 @@
 #           у какого края створки ручка. Чёрная вертикальная планка как у шкафа CAB1: 18 × 20 (выступ), высота 300
 #           (низ 1000 от пола), 20 от края створки; материал builtin.handle / builtin.<id>.handle
 #   hinges: петли створок — по одной записи на створку, слева направо, если стоять лицом к фасаду: left | right — у какого
-#           края петли (створка открывается кликом в просмотрщике на 90° наружу), none — створка не открывается
+#           края петли (створка открывается кликом в просмотрщике на 90° наружу, ручка — вместе с ней), none — створка
+#           не открывается. В полом корпусе (shelves) там, где петли приходятся на стык створок, — вертикальная
+#           перегородка 18 (петлям нужна стенка)
 #   shelves: N — корпус полый (бока, дно, верх, задняя стенка по 18), внутри N полок на равных расстояниях
 #   grip_gap: кухня без ручек — щель над фасадами под пальцы, мм (без профиля): фасады кончаются на grip_gap
 #           ниже верха корпуса, корпус в зоне щели утоплен на 20 мм
@@ -49,6 +51,8 @@ builtin:
     front: north
     doors: 5
     handles: [right, left, right, left, left]
+    hinges: [left, right, left, right, right]   # со слов 2026-12-06: открываются все; петли — с другой стороны от ручки (двойной, двойной, одинарный)
+    shelves: 6                             # полки на всю высоту (со слов 2026-12-06: «на стандартном расстоянии») — просвет ≈386
     src: plan_estimate
     assumed: [width, depth, height, door_widths, handle_position]
 
@@ -64,6 +68,8 @@ builtin:
     front: north
     doors: 5
     handles: [right, right, left, right, left]
+    hinges: [left, left, right, left, right]   # со слов 2026-12-06: открываются все; петли — с другой стороны от ручки (одинарный, двойной, двойной)
+    shelves: 6                             # полки на всю высоту (со слов 2026-12-06: «на стандартном расстоянии») — просвет ≈386
     src: plan_estimate
     assumed: [width, depth, height, door_widths, handle_position]
 
@@ -86,8 +92,10 @@ builtin:
     plinth_recess: 30                      # цоколь утоплен на 30 от лица фасадов (со слов 2026-12-01)
     front: east
     doors: 3
+    hinges: [left, none, right]            # со слов 2026-12-07: как верхние — средняя (духовка) не открывается
+    shelves: 1                             # полый корпус, одна полка (допущение); в секции духовки полки нет
     src: plan_estimate
-    assumed: [length, height, doors, grip_gap, plinth_recess]
+    assumed: [length, height, doors, grip_gap, plinth_recess, shelves]
   - id: CT1
     type: slab
     group: Кухня
@@ -116,9 +124,11 @@ builtin:
     grip_gap: 30                           # без ручек: щель под пальцы над фасадами (со слов 2026-12-01, размер — типовой)
     plinth_recess: 30                      # цоколь утоплен на 30 от лица фасадов (со слов 2026-12-01)
     front: west
-    doors: 3
+    doors: 4                               # со слов 2026-12-07: две пары распашных (было 3)
+    hinges: [left, right, left, right]     # пары: петли по внешним краям пары, у стыка — ручки (щель)
+    shelves: 1                             # полый корпус, одна полка (допущение)
     src: plan_estimate
-    assumed: [height, doors, grip_gap, plinth_recess]
+    assumed: [height, grip_gap, plinth_recess, shelves]
   - id: CT2
     type: slab
     group: Кухня
