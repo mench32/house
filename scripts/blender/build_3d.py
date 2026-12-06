@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "47"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "49"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -129,6 +129,9 @@ def _material(name, spec, variant=None):
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = spec.get("roughness", 0.6)
     bsdf.inputs["Metallic"].default_value = spec.get("metallic", 0.0)
+    if spec.get("emission"):             # светящаяся деталь (лента подсветки) → glTF emissive + KHR_materials_emissive_strength
+        bsdf.inputs["Emission Color"].default_value = hex_rgba(spec["emission"])
+        bsdf.inputs["Emission Strength"].default_value = spec.get("emission_strength", 1.0)
     if rgba[3] < 1:
         bsdf.inputs["Alpha"].default_value = rgba[3]
         try: m.surface_render_method = "BLENDED"
@@ -925,6 +928,10 @@ def build_furniture(root, data, group="Мебель"):
                              option_default=int(bool(opt.get("default", False))), when=int(bool(part["when"])))
             if opt and opt.get("click") is False:   # клик по предмету не переключает его галочку (только дверцы)
                 props.update(noclick=1)
+            if opt and "choices" not in opt and part.get("click") is True:   # клик по этой детали — галочка (выключатель)
+                props.update(click_option=opt["id"])
+            if part.get("light"):          # светящаяся деталь (лента): просмотрщик ставит свет вниз / вверх по её длине
+                props.update(light_dir=part["light"])
             if part.get("door"):           # дверца: клик в просмотрщике открывает / закрывает (ключ «CAB1:right»)
                 props.update(state_key=f"{f['id']}:{part['door']}", state=part["state"], state_default="closed", toggle="leaf")
             props.update(follow)           # едет по x вслед за восточным краем предметов follow (просмотрщик)

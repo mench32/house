@@ -10,6 +10,7 @@
 #   roughness  — 0 глянец … 1 матовый
 #   metallic   — 0 … 1 (зеркало / металл)
 #   alpha      — прозрачность (стекло)
+#   emission   — свечение (hex), emission_strength — его сила (по умолчанию 1): светящиеся детали (лента подсветки)
 #
 # assign: что → материал. Более конкретный ключ важнее общего.
 #   wall_faces.<room>  — стороны стен, обращённые в помещение <room> (напр. wall_faces.WC1)
@@ -97,6 +98,12 @@ materials:
   plinth_light_grey: {color: "#DCDDDE", roughness: 0.6, src: user}    # цоколь нижних шкафов кухни — очень светло-серый (со слов 2026-12-01; оттенок — допущение)
   curtain_mustard: {color: "#C49A4E", roughness: 0.95, src: user_photo}     # штора в гостиной — горчичная (по картинке IKEA от пользователя)
   tulle_white:     {color: "#F7F6F2", alpha: 0.45, roughness: 0.9, src: user} # тюль белый полупрозрачный (прозрачность — допущение)
+  # подсветка кухни LED1 (со слов 2026-12-06): профиль — алюминий, рассеиватель опаловый; выключатель белый
+  led_profile:   {color: "#C4C7CA", metallic: 0.8, roughness: 0.4, src: assumed}            # алюминиевый профиль ленты
+  led_off:       {color: "#EDEDEA", roughness: 0.5, src: assumed}                            # рассеиватель, подсветка выключена
+  led_on:        {color: "#FFF4E2", roughness: 0.5, emission: "#FFD9A8", emission_strength: 4, src: assumed}   # включена: тёплый белый ≈ 3000 K
+  switch_white:  {color: "#F7F7F5", roughness: 0.3, src: user}                              # выключатель — белый пластик, полуглянец
+  switch_key:    {color: "#E6E6E2", roughness: 0.15, src: assumed}                         # клавиша выключателя — белая, чуть темнее и глянцевее рамки (иначе сливается)
   curtain_rail:    {color: "#F1F1EF", roughness: 0.5, src: assumed}          # карниз VIDGA — белый
   acacia_stain:    {color: "#8A6446", roughness: 0.6, src: assumed}          # IKEA NÄMMARÖ: массив акации, светло-коричневая морилка (оттенок — условно)
   cushion_beige:   {color: "#D9CFBC", roughness: 0.95, src: user}            # подушки NÄMMARÖ (Frösön/Duvholmen) — бежевые (оттенок — допущение)

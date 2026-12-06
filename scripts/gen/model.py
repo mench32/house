@@ -283,9 +283,12 @@ def load_model() -> Model:
                         errors.append(f"мебель {fid}/{part.get('name')}: when — id варианта или список id из {choice_ids}")
                 elif not isinstance(w, bool):
                     errors.append(f"мебель {fid}/{part.get('name')}: when должен быть true|false")
-            if "click" in part:              # клик в просмотрщике: {текущий вариант: следующий} (только у выбора choices)
+            if "click" in part and choice_ids is None:   # галочка: click: true — клик по детали переключает её (выключатель)
+                if not (isinstance(opt, dict) and part["click"] is True):
+                    errors.append(f"мебель {fid}/{part.get('name')}: click: true — только у предмета с option-галочкой")
+            elif "click" in part:            # клик в просмотрщике: {текущий вариант: следующий} (выбор choices)
                 c = part["click"]
-                if choice_ids is None or not (isinstance(c, dict) and c and all(
+                if not (isinstance(c, dict) and c and all(
                         k in choice_ids and v in choice_ids and k in (part_when(part) or []) for k, v in c.items())):
                     errors.append(f"мебель {fid}/{part.get('name')}: click = {{вариант из when: вариант из {choice_ids}}}")
             if ("door" in part) != ("state" in part) or ("door" in part and not (
@@ -303,6 +306,8 @@ def load_model() -> Model:
                 errors.append(f"мебель {fid}/{part.get('name')}: drape = {{pitch > 0, thickness > 0 и меньше толщины rect / path.width}}")
             if part.get("cylinder") not in (None, "x", "y", "z"):
                 errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
+            if part.get("light") not in (None, "down", "up"):   # светящаяся деталь: куда светит в просмотрщике
+                errors.append(f"мебель {fid}/{part.get('name')}: light должен быть down или up")
             if part.get("grain") not in (None, "x", "y", "z"):     # направление волокон дерева на детали (только 3D)
                 errors.append(f"мебель {fid}/{part.get('name')}: grain должен быть x, y или z")
             pf = part.get("profile")             # контур сбоку [[y, z], …], вытянутый по x на rect (только 3D)

@@ -35,7 +35,7 @@ document.body.appendChild(renderer.domElement);
 // ── рисуем только когда что-то изменилось (меньше нагрев): камера сдвинулась или вызван invalidate / sceneChanged ──
 let needsRender = true, hoverDirty = true;                // hoverDirty — сдвинулись камера / мышь или поменялась сцена: проверить дверь под курсором
 function invalidate() { needsRender = true; }                                    // картинка изменилась, тени — нет (яркость, размер окна)
-function sceneChanged() { renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
+function sceneChanged() { syncStripLights(); renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ecf1);
@@ -49,6 +49,10 @@ const indoor = new THREE.Group(); scene.add(indoor);       // мягкий св�
 const daylight = new THREE.Group(); scene.add(daylight);   // свет из окон (режим «Только из окон»)
 const glassPanes = [];                                     // стёкла окон и балконных дверей
 let lightMode = 'lamps';
+// подсветка кухни (LED1) — см. buildStripLights
+const STRIP_IN = 40;                                       // яркость ленты (RectAreaLight) — подобрано по скриншотам
+const STRIP_W = 0.03;                                      // ширина светящего прямоугольника, м (шире рассеивателя 12 мм — мягче)
+const stripLights = [];                                    // [деталь, свет]
 
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.495;
@@ -118,6 +122,7 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
     const l = new THREE.PointLight(0xfff1e0, 3.5, 7, 1.6); l.position.set(c.x, 2.6, c.z); indoor.add(l);
   }
   buildDaylight();
+  buildStripLights(root);                                  // подсветка под шкафами кухни (LED1)
   fetch('site.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null)   // пейзаж: нет файла — нет пейзажа
     .then((j) => { if (j && j.site) buildLandscape(j.site); }).catch((e) => console.warn('site.json', e));
   buildMirrors(root);                                     // живое отражение + серая глянцевая подложка
@@ -372,6 +377,32 @@ function buildDaylight() {
   window.apt205.skyLights = skyLights;                     // для отладки из консоли
 }
 
+// ── подсветка кухни (LED1 под шкафами, LED2 над шкафами): у каждой светящейся детали (userData.light_dir: down | up) —
+// прямоугольный свет по всей её длине, вниз или вверх; светит, только когда деталь видна (галочка / клик по выключателю).
+// Свет есть всегда, выключенный — с нулевой яркостью: число источников не меняется → шейдеры не пересобираются.
+function buildStripLights(root) {
+  root.traverse((o) => {
+    const mt = o.material, dir = o.isMesh && dataOf(o).light_dir;
+    if (!dir || !mt || !mt.emissive) return;
+    const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    const alongX = s.x > s.z;
+    const L = new THREE.RectAreaLight(mt.emissive.getHex(), 0, alongX ? s.x : STRIP_W, alongX ? STRIP_W : s.z);
+    const up = dir === 'up';
+    L.position.set(c.x, up ? b.max.y + 0.002 : b.min.y - 0.002, c.z);
+    L.rotation.x = up ? Math.PI / 2 : -Math.PI / 2;        // светит вверх / вниз (−z света → ±y); ширина — по x, высота — по z
+    scene.add(L); stripLights.push([o, L]);
+  });
+  syncStripLights();
+  window.apt205.stripLights = stripLights;                 // для отладки из консоли
+}
+function syncStripLights() {
+  for (const [m, L] of stripLights) {
+    let on = true;
+    for (let o = m; o; o = o.parent) if (!o.visible) { on = false; break; }
+    L.intensity = on ? STRIP_IN : 0;
+  }
+}
+
 // ── пейзаж вокруг (слой 60_site.yaml → site.json + terrain.bin): небо с солнцем, настоящий рельеф, дымка ──
 // Сторона света: north — угол по часовой от верха листа (+Y плана = −z в three) до севера.
 // Своя сцена и своя камера (видно до ~60 км): рисуется первой, потом глубина сбрасывается и поверх — квартира.
@@ -580,6 +611,7 @@ function doorAt(nx, ny) {
       const to = String(u.click).split(',').map((t) => t.split('>')).find(([f]) => f === options.get(u.option).value);
       return to ? 'opt:' + u.option + '=' + to[1] : null;
     }
+    if (u.click_option && options.has(u.click_option)) return 'opt:' + u.click_option;   // выключатель → его галочка
     if (u.kind === 'railing_glass' || u.soft) continue;     // сквозь стекло ограждения и карниз — можно
     if (u.toggle === 'door') return doors.has(u.id) ? u.id : null;
     if (u.toggle === 'leaf') return doors.has(u.state_key) ? u.state_key : null;   // дверца мебели (шкаф CAB1)
@@ -690,8 +722,8 @@ function setMode(m) {
     orbit.enabled = false;
     const r = rooms.find((x) => x.name.startsWith('Гостиная')) || rooms[0];
     if (!walk.isLocked) placeIn(r);
-    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть'; }
-    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть · Esc — выйти';
+    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатели на кухне — подсветка'; }
+    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть, по выключателям на кухне — подсветка · Esc — выйти';
     return;
   }
   joyReset();
@@ -701,8 +733,8 @@ function setMode(m) {
   if (m === 'top') camera.position.set(center.x, center.y + size * 1.15, center.z + 0.001);
   else camera.position.set(center.x - size * 0.55, center.y + size * 0.75, center.z + size * 0.7);
   camera.lookAt(center); orbit.update();
-  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть'
-                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери, шкафу, столу, кушетке, шторам — открыть/закрыть';
+  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатель — подсветка'
+                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери, шкафу, столу, кушетке, шторам — открыть/закрыть, по выключателю — подсветка';
 }
 function hidePanelOnPhone() { if (innerWidth <= 640) document.getElementById('ui').classList.add('hidden'); }
 
