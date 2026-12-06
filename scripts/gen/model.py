@@ -221,6 +221,16 @@ def load_model() -> Model:
         gg = b.get("grip_gap")
         if gg is not None and not (isinstance(gg, (int, float)) and 0 <= gg < 200):
             errors.append(f"встроенное {bid}: grip_gap — высота щели над фасадами, мм (0…200)")
+        hg = b.get("hinges")
+        if hg is not None and (not isinstance(hg, list) or len(hg) != int(b.get("doors", 2))
+                               or any(h not in ("left", "right", "none") for h in hg)):
+            errors.append(f"встроенное {bid}: hinges — список left | right | none, по одному на каждую из doors створок")
+        sh = b.get("shelves")
+        if sh is not None and not (isinstance(sh, int) and 0 <= sh <= 10):
+            errors.append(f"встроенное {bid}: shelves — число полок в полом корпусе (0…10)")
+        fd = b.get("front_drop")
+        if fd is not None and not (isinstance(fd, (int, float)) and 0 <= fd < 100):
+            errors.append(f"встроенное {bid}: front_drop — на сколько фасады ниже дна корпуса, мм (0…100)")
         pr = b.get("plinth_recess")
         if pr is not None and not (isinstance(pr, (int, float)) and 18 <= pr < 200):
             errors.append(f"встроенное {bid}: plinth_recess — от лица фасадов до цоколя, мм (18…200)")

@@ -8,7 +8,10 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
 
 const EYE = 1.7;          // высота камеры в режиме «Ходить», м (со слов: на уровне человека 170 см)
-const SPEED = 1.8;        // скорость ходьбы, м/с (Shift — ×2)
+const EYE_LOW = 0.7;      // Shift — присесть: глаза на 0,7 м
+const EYE_HIGH = 2.5;     // Пробел — вытянуться: глаза на 2,5 м
+const EYE_RATE = 4;       // скорость приседания / подъёма, м/с
+const SPEED = 1.8;        // скорость ходьбы, м/с
 const RADIUS = 0.25;      // «толщина» человека для столкновений, м
 
 // Порядок и подписи групп (коллекции Blender)
@@ -133,13 +136,17 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
   Object.assign(window.apt205, { doors, setDoor, doorAt, toggleDoorAt });   // для отладки из консоли
   // параметры адреса: ?mode=orbit|top|walk&room=WC1
   const qs = new URLSearchParams(location.search);
-  setMode(qs.get('mode') || 'orbit');
+  const fromUrl = qs.has('mode') || qs.has('room') || qs.has('cam');   // адрес важнее запомненного
+  const saved = fromUrl ? null : loadView();
+  setMode(qs.get('mode') || saved?.mode || 'orbit');
+  if (saved) restoreView(saved);
   setLight(qs.get('light') === 'windows' ? 'windows' : 'lamps');
   const rq = qs.get('room'); const r = rq && rooms.find((x) => x.id === rq);
   if (r) goToRoom(r);
+  viewReady = true;
   if (qs.has('debug')) setInterval(() => {                 // ?debug — координаты камеры и «свободно ли»
     const p = camera.position;
-    hint.textContent = `x ${p.x.toFixed(2)}  z ${p.z.toFixed(2)}  ` + (isFree(p.x, p.z, p.y - EYE, 0) ? 'свободно' : 'ВНУТРИ ПРЕДМЕТА') + (isFree(p.x, p.z, p.y - EYE, CLEAR) ? '' : ' · ближе 40 см к препятствию');
+    hint.textContent = `x ${p.x.toFixed(2)}  z ${p.z.toFixed(2)}  ` + (isFree(p.x, p.z, p.y - eye, 0) ? 'свободно' : 'ВНУТРИ ПРЕДМЕТА') + (isFree(p.x, p.z, p.y - eye, CLEAR) ? '' : ' · ближе 40 см к препятствию');
   }, 300);
   const cam = qs.get('cam');
   if (cam) { const v = cam.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); }
@@ -723,7 +730,7 @@ function setMode(m) {
     const r = rooms.find((x) => x.name.startsWith('Гостиная')) || rooms[0];
     if (!walk.isLocked) placeIn(r);
     if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатели на кухне — подсветка'; }
-    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть, по выключателям на кухне — подсветка · Esc — выйти';
+    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — присесть · пробел — вытянуться · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть, по выключателям на кухне — подсветка · Esc — выйти';
     return;
   }
   joyReset();
@@ -784,7 +791,7 @@ function placeIn(r) {
       if (d > bestD) { bestD = d; best = [x, z]; }
     }
   const [x, z] = best || [c.x, c.z];
-  camera.position.set(x, y, z);
+  camera.position.set(x, y, z); eye = EYE;
   camera.lookAt(2 * c.x - x, y - 0.25, 2 * c.z - z);
 }
 
@@ -842,12 +849,26 @@ function updateHover() {
 
 // ── ходьба со столкновениями ───────────────────────────
 const keys = {};
-addEventListener('keydown', (e) => { keys[e.code] = true; });
-addEventListener('keyup', (e) => { keys[e.code] = false; });
+const typing = (e) => e.target.matches?.('input[type=text], input:not([type]), textarea, select');
+// пробел в «Ходить» — только «вытянуться»: не нажимать кнопку в фокусе (иначе «Ходить» сработает ещё раз) и не листать
+const ownSpace = (e) => e.code === 'Space' && mode === 'walk' && !typing(e);
+addEventListener('keydown', (e) => { keys[e.code] = true; if (ownSpace(e)) e.preventDefault(); });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (ownSpace(e)) e.preventDefault(); });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });   // отпустили клавишу в другом окне
+
+// ── высота глаз: Shift — присесть (0,7 м), пробел — вытянуться (2,5 м), отпустил — снова 1,7 м ──
+let eye = EYE;                                   // текущая высота глаз над полом (плавно догоняет цель)
+function stepEye(dt) {
+  const target = keys.ShiftLeft || keys.ShiftRight ? EYE_LOW : keys.Space ? EYE_HIGH : EYE;
+  if (eye === target) return;
+  const foot = camera.position.y - eye;
+  eye = target > eye ? Math.min(target, eye + EYE_RATE * dt) : Math.max(target, eye - EYE_RATE * dt);
+  camera.position.y = foot + eye;
+}
 const ray = new THREE.Raycaster();
 
 function blocked(from, dir, dist) {
-  const foot = from.y - EYE;
+  const foot = from.y - eye;
   for (const h of [0.3, 1.0, 1.5]) {           // проверяем на трёх высотах (пороги, подоконники)
     ray.set(new THREE.Vector3(from.x, foot + h, from.z), dir);
     ray.far = dist + RADIUS;
@@ -901,7 +922,7 @@ function stepWalk(dt) {
   const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
   const mag = Math.min(1, Math.hypot(f, s));                              // джойстик — плавная скорость
   const move = fwd.multiplyScalar(f).add(right.multiplyScalar(s)).normalize().multiplyScalar(mag);
-  const dist = SPEED * (keys.ShiftLeft || keys.ShiftRight ? 2 : 1) * dt;
+  const dist = SPEED * dt;
   for (const axis of [new THREE.Vector3(move.x, 0, 0), new THREE.Vector3(0, 0, move.z)]) {   // скольжение вдоль стен
     const len = axis.length(); if (len < 1e-4) continue;
     const d = axis.clone().normalize();
@@ -914,11 +935,12 @@ const clock = new THREE.Clock();
 const lastView = new THREE.Matrix4(), lastProj = new THREE.Matrix4();
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05);
-  if (mode === 'walk' && (walk.isLocked || TOUCH)) stepWalk(dt);
+  if (mode === 'walk' && (walk.isLocked || TOUCH)) { stepEye(dt); stepWalk(dt); }
   if (orbit.enabled) orbit.update();
   camera.updateMatrixWorld();
   const moved = !camera.matrixWorld.equals(lastView) || !camera.projectionMatrix.equals(lastProj);
-  if (moved) { lastView.copy(camera.matrixWorld); lastProj.copy(camera.projectionMatrix); hoverDirty = true; }
+  if (moved) { lastView.copy(camera.matrixWorld); lastProj.copy(camera.projectionMatrix); hoverDirty = true; viewDirty = true; }
+  saveViewSoon();
   updateHover();
   if (!moved && !needsRender) return;                      // ничего не изменилось — прошлый кадр остаётся на экране
   needsRender = false;
@@ -933,6 +955,31 @@ renderer.setAnimationLoop(() => {
     renderer.autoClear = true; scene.background = bg;
   } else renderer.render(scene, camera);
 });
+// ── режим и вид запоминаются в браузере: при следующем открытии — там же, где ушли ──
+// apt205.view = {mode, p: [x,y,z], q: [x,y,z,w] (Ходить) | t: [x,y,z] (цель обзора)}; в «Ходить» y — уровень глаз стоя (без приседания)
+const VIEW_KEY = 'apt205.view';
+let viewReady = false, viewDirty = false, viewSavedAt = 0;
+function loadView() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY));
+    return v && ['orbit', 'top', 'walk'].includes(v.mode) && v.p?.length === 3 ? v : null;
+  } catch (e) { return null; }
+}
+function restoreView(v) {
+  camera.position.fromArray(v.p);
+  if (v.mode === 'walk') { if (v.q?.length === 4) camera.quaternion.fromArray(v.q); eye = EYE; }
+  else { if (v.t?.length === 3) orbit.target.fromArray(v.t); camera.lookAt(orbit.target); orbit.update(); }
+}
+function saveView() {
+  viewDirty = false; viewSavedAt = performance.now();
+  const v = { mode, p: camera.position.toArray().map((x) => +x.toFixed(3)) };
+  if (mode === 'walk') { v.p[1] = +(camera.position.y - eye + EYE).toFixed(3); v.q = camera.quaternion.toArray().map((x) => +x.toFixed(4)); }
+  else v.t = orbit.target.toArray().map((x) => +x.toFixed(3));
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch (e) {}
+}
+function saveViewSoon() { if (viewReady && viewDirty && performance.now() - viewSavedAt > 500) saveView(); }   // не чаще 2 раз в секунду
+addEventListener('pagehide', () => { if (viewReady) saveView(); });
+
 // в режимах обзора сдвигаем картинку вправо, чтобы модель не пряталась под панелью
 function frame() {
   const W = window.innerWidth, H = window.innerHeight;
