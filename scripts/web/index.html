@@ -25,6 +25,8 @@
   .rooms button { text-align: left; display: flex; justify-content: space-between; }
   .rooms button span:last-child { color: var(--muted); }
   #total { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  .doc-link { display: block; color: var(--accent); text-decoration: none; padding: 4px 0; margin-bottom: 44px; }
+  .doc-link:hover { text-decoration: underline; }
   #hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); background: rgba(31,35,40,.82);
           color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; white-space: nowrap; }
   #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
@@ -81,6 +83,8 @@
   <h2>Помещения</h2>
   <div class="rooms" id="rooms"></div>
   <div id="total"></div>
+  <h2>Документы</h2>
+  <a class="doc-link" href="raskroj.html">Раскрой ЛДСП (шкаф, обувница)</a>
 </div>
 <button id="toggle">☰</button>
 <div id="cross"></div>
