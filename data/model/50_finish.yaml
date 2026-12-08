@@ -108,6 +108,10 @@ materials:
   curtain_rail:    {color: "#F1F1EF", roughness: 0.5, src: assumed}          # карниз VIDGA — белый
   acacia_stain:    {color: "#8A6446", roughness: 0.6, src: assumed}          # IKEA NÄMMARÖ: массив акации, светло-коричневая морилка (оттенок — условно)
   cushion_beige:   {color: "#D9CFBC", roughness: 0.95, src: user}            # подушки NÄMMARÖ (Frösön/Duvholmen) — бежевые (оттенок — допущение)
+  # антресоли MEZZ1, MEZZ2 в холле (со слов 2026-12-07): белая ЛДСП с белой кромкой, каркас из брусков, фанера на раме (оттенки — допущение)
+  ldsp_white:      {color: "#F3F3F0", roughness: 0.55, src: user}
+  timber:          {color: "#F3F3F0", roughness: 0.6, src: user}             # брусок 20×25 — покрашен в белый (со слов 2026-12-07; был сосна #D6B98C)
+  plywood:         {color: "#F3F3F0", roughness: 0.6, src: user}             # фанера 4–5 — покрашена в белый (со слов 2026-12-07; была берёза #DCC296)
   glass:       {color: "#BFD9E6", alpha: 0.3, roughness: 0.05, src: assumed}
   glass_frosted: {color: "#E8EEF0", alpha: 0.8, roughness: 0.6, src: user}     # матовое стекло перегородки GLASS1 (санузел 2); прозрачность и оттенок — допущение
   flush_chrome:  {color: "#D6D8DA", metallic: 1.0, roughness: 0.1, src: user}   # кнопки смыва унитазов — серебристый хром, глянец (со слов 2026-12-02)
