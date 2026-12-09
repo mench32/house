@@ -1,0 +1,559 @@
+{
+ "_doc": "Apartment 205 takeoff v2 (after user review). Units: cm. Origin: grid 1A (X, east +) / grid A (Y, south + as on sheet). Axes 1A and 4 = interior faces; A, B, Γ ≈ outer faces.",
+ "version": 2,
+ "grid": {
+  "x": {
+   "1A": 0,
+   "2A": 325,
+   "3A": 655,
+   "4": 1040
+  },
+  "y": {
+   "A": 0,
+   "B": 450,
+   "Γ": 855
+  }
+ },
+ "chains": {
+  "top": [
+   325,
+   330,
+   385
+  ],
+  "top_total": 1040,
+  "left": [
+   450,
+   405
+  ],
+  "left_total": 855
+ },
+ "user_confirmed": [
+  "VER_NE 205x165",
+  "VER_SW 280x380",
+  "WC1 170x165",
+  "WC2 170x240",
+  "LDK one room 715 wide, 572 deepest",
+  "living side walls 25",
+  "interior width 1A→4 = 1040"
+ ],
+ "rooms": [
+  {
+   "id": "BR1",
+   "name": "Спальня 1 (ΥΠΝΟΔΩΜΑΤΙΟ 1)",
+   "rects": [
+    [
+     0,
+     25,
+     315,
+     425
+    ]
+   ],
+   "label": "315 × 335",
+   "note": "335 до шкафа; полная глубина 400, встроенный шкаф 65",
+   "area_m2": 12.6
+  },
+  {
+   "id": "BR2",
+   "name": "Спальня 2 (ΥΠΝΟΔΩΜΑΤΙΟ 2)",
+   "rects": [
+    [
+     325,
+     -70,
+     630,
+     320
+    ]
+   ],
+   "label": "305 × 390",
+   "area_m2": 11.89
+  },
+  {
+   "id": "WC1",
+   "name": "Санузел 1 (душ)",
+   "rects": [
+    [
+     640,
+     25,
+     810,
+     190
+    ]
+   ],
+   "label": "170 × 165",
+   "area_m2": 2.81
+  },
+  {
+   "id": "WC2",
+   "name": "Санузел 2 (ванна)",
+   "rects": [
+    [
+     640,
+     200,
+     810,
+     440
+    ]
+   ],
+   "label": "170 × 240",
+   "area_m2": 4.08
+  },
+  {
+   "id": "HALL",
+   "name": "Холл",
+   "rects": [
+    [
+     325,
+     330,
+     630,
+     440
+    ]
+   ],
+   "label": "305 × 110 (по сумме)",
+   "area_m2": 3.35
+  },
+  {
+   "id": "LDK",
+   "name": "Гостиная + столовая + кухня",
+   "rects": [
+    [
+     325,
+     450,
+     1040,
+     826
+    ],
+    [
+     820,
+     254,
+     1040,
+     450
+    ]
+   ],
+   "label": "715 × 572",
+   "area_m2": 31.2
+  },
+  {
+   "id": "VER_SW",
+   "name": "Большой балкон (крытая веранда)",
+   "rects": [
+    [
+     20,
+     450,
+     300,
+     830
+    ]
+   ],
+   "label": "280 × 380",
+   "outdoor": true,
+   "area_m2": 10.64
+  },
+  {
+   "id": "VER_NE",
+   "name": "Малый технический балкон",
+   "rects": [
+    [
+     835,
+     64,
+     1040,
+     229
+    ]
+   ],
+   "label": "205 × 165",
+   "outdoor": true,
+   "area_m2": 3.38
+  }
+ ],
+ "walls": [
+  {
+   "id": "W1",
+   "type": "ext",
+   "desc": "BR1 north",
+   "x": [
+    -25,
+    325
+   ],
+   "y": [
+    0,
+    25
+   ]
+  },
+  {
+   "id": "W2",
+   "type": "ext",
+   "desc": "BR1 west (window)",
+   "x": [
+    -25,
+    0
+   ],
+   "y": [
+    0,
+    450
+   ]
+  },
+  {
+   "id": "W3",
+   "type": "ext",
+   "desc": "BR1 south / big balcony",
+   "x": [
+    -25,
+    325
+   ],
+   "y": [
+    425,
+    450
+   ]
+  },
+  {
+   "id": "W4",
+   "type": "int",
+   "desc": "BR1 | BR2",
+   "x": [
+    315,
+    325
+   ],
+   "y": [
+    25,
+    425
+   ]
+  },
+  {
+   "id": "W5",
+   "type": "ext",
+   "desc": "BR2 bay west",
+   "x": [
+    300,
+    325
+   ],
+   "y": [
+    -95,
+    25
+   ]
+  },
+  {
+   "id": "W6",
+   "type": "ext",
+   "desc": "BR2 bay north (window)",
+   "x": [
+    300,
+    655
+   ],
+   "y": [
+    -95,
+    -70
+   ]
+  },
+  {
+   "id": "W7",
+   "type": "ext",
+   "desc": "BR2 bay east",
+   "x": [
+    630,
+    655
+   ],
+   "y": [
+    -95,
+    25
+   ]
+  },
+  {
+   "id": "W8",
+   "type": "int",
+   "desc": "BR2/hall | WC1/WC2",
+   "x": [
+    630,
+    640
+   ],
+   "y": [
+    25,
+    450
+   ]
+  },
+  {
+   "id": "W9",
+   "type": "ext",
+   "desc": "WC1 north (window)",
+   "x": [
+    630,
+    835
+   ],
+   "y": [
+    0,
+    25
+   ]
+  },
+  {
+   "id": "W10",
+   "type": "int",
+   "desc": "WC1 | WC2",
+   "x": [
+    640,
+    810
+   ],
+   "y": [
+    190,
+    200
+   ]
+  },
+  {
+   "id": "W11",
+   "type": "ext",
+   "desc": "WC1 east / small balcony",
+   "x": [
+    810,
+    835
+   ],
+   "y": [
+    0,
+    254
+   ]
+  },
+  {
+   "id": "W12",
+   "type": "int",
+   "desc": "WC2 | kitchen",
+   "x": [
+    810,
+    820
+   ],
+   "y": [
+    200,
+    450
+   ]
+  },
+  {
+   "id": "W13",
+   "type": "int",
+   "desc": "BR2 | hall",
+   "x": [
+    325,
+    630
+   ],
+   "y": [
+    320,
+    330
+   ]
+  },
+  {
+   "id": "W14",
+   "type": "int",
+   "desc": "hall | living",
+   "x": [
+    325,
+    630
+   ],
+   "y": [
+    440,
+    450
+   ]
+  },
+  {
+   "id": "W15",
+   "type": "int",
+   "desc": "WC2 | living",
+   "x": [
+    630,
+    820
+   ],
+   "y": [
+    440,
+    450
+   ]
+  },
+  {
+   "id": "W16",
+   "type": "ext",
+   "desc": "kitchen north / small balcony",
+   "x": [
+    810,
+    1065
+   ],
+   "y": [
+    229,
+    254
+   ]
+  },
+  {
+   "id": "W17",
+   "type": "party",
+   "desc": "east (stairwell), 25",
+   "x": [
+    1040,
+    1065
+   ],
+   "y": [
+    229,
+    851
+   ]
+  },
+  {
+   "id": "W18",
+   "type": "party",
+   "desc": "south (apt 201), entrance",
+   "x": [
+    300,
+    1065
+   ],
+   "y": [
+    826,
+    851
+   ]
+  },
+  {
+   "id": "W19",
+   "type": "ext",
+   "desc": "living west / big balcony, 25",
+   "x": [
+    300,
+    325
+   ],
+   "y": [
+    450,
+    851
+   ]
+  }
+ ],
+ "openings": [
+  {
+   "id": "D1",
+   "type": "entrance door",
+   "desc": "вход",
+   "wall": "W18",
+   "along": "x",
+   "from": 945,
+   "to": 1030
+  },
+  {
+   "id": "D2",
+   "type": "door",
+   "desc": "холл → спальня 1",
+   "wall": "W4",
+   "along": "y",
+   "from": 345,
+   "to": 420
+  },
+  {
+   "id": "D3",
+   "type": "door",
+   "desc": "холл → спальня 2",
+   "wall": "W13",
+   "along": "x",
+   "from": 548,
+   "to": 625
+  },
+  {
+   "id": "D4",
+   "type": "door",
+   "desc": "спальня 2 → санузел 1",
+   "wall": "W8",
+   "along": "y",
+   "from": 32,
+   "to": 118
+  },
+  {
+   "id": "D5",
+   "type": "door",
+   "desc": "холл → санузел 2",
+   "wall": "W8",
+   "along": "y",
+   "from": 332,
+   "to": 415
+  },
+  {
+   "id": "D6",
+   "type": "sliding door",
+   "desc": "холл ↔ гостиная",
+   "wall": "W14",
+   "along": "x",
+   "from": 532,
+   "to": 630
+  },
+  {
+   "id": "D7",
+   "type": "door",
+   "desc": "кухня → малый балкон",
+   "wall": "W16",
+   "along": "x",
+   "from": 882,
+   "to": 968
+  },
+  {
+   "id": "D8",
+   "type": "sliding glass door",
+   "desc": "гостиная ↔ большой балкон",
+   "wall": "W19",
+   "along": "y",
+   "from": 455,
+   "to": 668
+  },
+  {
+   "id": "WN1",
+   "type": "window",
+   "desc": "спальня 1, запад",
+   "wall": "W2",
+   "along": "y",
+   "from": 25,
+   "to": 200
+  },
+  {
+   "id": "WN2",
+   "type": "window",
+   "desc": "спальня 2, эркер, север",
+   "wall": "W6",
+   "along": "x",
+   "from": 378,
+   "to": 555
+  },
+  {
+   "id": "WN3",
+   "type": "window",
+   "desc": "санузел 1, север",
+   "wall": "W9",
+   "along": "x",
+   "from": 740,
+   "to": 810
+  }
+ ],
+ "open_edges": [
+  {
+   "desc": "big balcony railing west",
+   "x": [
+    10,
+    20
+   ],
+   "y": [
+    450,
+    830
+   ]
+  },
+  {
+   "desc": "big balcony railing south",
+   "x": [
+    10,
+    300
+   ],
+   "y": [
+    830,
+    851
+   ]
+  },
+  {
+   "desc": "small balcony railing north",
+   "x": [
+    835,
+    1040
+   ],
+   "y": [
+    54,
+    64
+   ]
+  }
+ ],
+ "levels": {
+  "balconies_FFL_m": 154.35,
+  "interior": "not shown",
+  "floor_height": "not in PDF"
+ },
+ "accuracy_cm": "labelled sizes exact; door/window positions measured ±2–3",
+ "areas": {
+  "net_indoor_m2": 65.93,
+  "balconies_m2": 14.02,
+  "gross_by_outer_faces_m2": 77.83,
+  "BR1_without_wardrobe_m2": 10.55
+ }
+}

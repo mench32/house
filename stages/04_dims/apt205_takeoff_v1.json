@@ -1,0 +1,547 @@
+{
+ "_doc": "Apartment 205 takeoff. Units: cm. Origin: grid axis 1A (X, east +) / axis A (Y, south + on the drawing). Stage 5 flips Y to north-up and converts to mm.",
+ "grid": {
+  "x": {
+   "1A": 0,
+   "2A": 325,
+   "3A": 655,
+   "4": 1040
+  },
+  "y": {
+   "A": 0,
+   "B": 450,
+   "Γ": 855
+  }
+ },
+ "rooms": [
+  {
+   "id": "BR1",
+   "name": "ΥΠΝΟΔΩΜΑΤΙΟ 1 (bedroom 1)",
+   "x": [
+    0,
+    315
+   ],
+   "y": [
+    23,
+    423
+   ],
+   "label": "315 × 335",
+   "note": "335 = from north wall to built-in wardrobe front (y=358); wardrobe 60 deep y 358–423"
+  },
+  {
+   "id": "BR2",
+   "name": "ΥΠΝΟΔΩΜΑΤΙΟ 2 (bedroom 2)",
+   "x": [
+    325,
+    630
+   ],
+   "y": [
+    -72,
+    318
+   ],
+   "label": "305 × 390",
+   "note": "north part is a bay north of axis A"
+  },
+  {
+   "id": "WC1",
+   "name": "WC (en-suite, shower)",
+   "x": [
+    640,
+    810
+   ],
+   "y": [
+    23,
+    188
+   ],
+   "label": "170 × 165"
+  },
+  {
+   "id": "WC2",
+   "name": "WC (bath)",
+   "x": [
+    640,
+    812
+   ],
+   "y": [
+    198,
+    438
+   ],
+   "label": "— × 240",
+   "note": "width not labelled, measured ≈172"
+  },
+  {
+   "id": "HALL",
+   "name": "Hall / corridor",
+   "x": [
+    325,
+    630
+   ],
+   "y": [
+    328,
+    437
+   ],
+   "label": "not labelled",
+   "note": "measured 305 × 109"
+  },
+  {
+   "id": "KIT",
+   "name": "ΚΟΥΖΙΝΑ (kitchen)",
+   "x": [
+    820,
+    1041
+   ],
+   "y": [
+    252,
+    450
+   ],
+   "label": "not labelled",
+   "note": "open to dining; 572 = kitchen north wall to living south wall"
+  },
+  {
+   "id": "LIV",
+   "name": "ΚΑΘΙΣΤΙΚΟ + ΤΡΑΠΕΖΑΡΙΑ (living + dining)",
+   "x": [
+    326,
+    1041
+   ],
+   "y": [
+    450,
+    826
+   ],
+   "label": "715 × 572",
+   "note": "715 ✓ (326→1041). 572 = kitchen north face (y≈252) → living south face (y≈826), measured 574"
+  },
+  {
+   "id": "VER_SW",
+   "name": "ΚΑΛΥΜΜΕΝΗ ΒΕΡΑΝΤΑ SW (covered veranda)",
+   "x": [
+    25,
+    305
+   ],
+   "y": [
+    450,
+    830
+   ],
+   "label": "280 × 380",
+   "level": "+154.35 F.F.L."
+  },
+  {
+   "id": "VER_NE",
+   "name": "ΚΑΛΥΜΜΕΝΗ ΒΕΡΑΝΤΑ NE (covered veranda)",
+   "x": [
+    838,
+    1043
+   ],
+   "y": [
+    57,
+    225
+   ],
+   "label": "205 × 163",
+   "level": "+154.35 F.F.",
+   "note": "measured depth 57→225 = 168 vs label 163 (railing inner face assumed); width 838→1043 = 205 ✓"
+  }
+ ],
+ "wall_thickness": {
+  "exterior": 25,
+  "interior": 10,
+  "hall_living": 13,
+  "source": "label '25' on drawing + measured"
+ },
+ "walls": [
+  {
+   "id": "W1",
+   "type": "ext",
+   "desc": "BR1 north",
+   "x": [
+    -25,
+    325
+   ],
+   "y": [
+    -3,
+    23
+   ]
+  },
+  {
+   "id": "W2",
+   "type": "ext",
+   "desc": "BR1 west (window)",
+   "x": [
+    -25,
+    0
+   ],
+   "y": [
+    -3,
+    450
+   ]
+  },
+  {
+   "id": "W3",
+   "type": "ext",
+   "desc": "BR1 south / veranda SW",
+   "x": [
+    -25,
+    330
+   ],
+   "y": [
+    423,
+    450
+   ]
+  },
+  {
+   "id": "W4",
+   "type": "int",
+   "desc": "BR1 | BR2 partition",
+   "x": [
+    315,
+    325
+   ],
+   "y": [
+    23,
+    423
+   ]
+  },
+  {
+   "id": "W5",
+   "type": "ext",
+   "desc": "BR2 bay west",
+   "x": [
+    300,
+    325
+   ],
+   "y": [
+    -100,
+    23
+   ]
+  },
+  {
+   "id": "W6",
+   "type": "ext",
+   "desc": "BR2 bay north (window)",
+   "x": [
+    300,
+    660
+   ],
+   "y": [
+    -100,
+    -72
+   ]
+  },
+  {
+   "id": "W7",
+   "type": "ext",
+   "desc": "BR2 bay east",
+   "x": [
+    630,
+    660
+   ],
+   "y": [
+    -100,
+    0
+   ]
+  },
+  {
+   "id": "W8",
+   "type": "int",
+   "desc": "BR2 | WC1/WC2",
+   "x": [
+    630,
+    640
+   ],
+   "y": [
+    0,
+    437
+   ]
+  },
+  {
+   "id": "W9",
+   "type": "ext",
+   "desc": "WC1 north (window)",
+   "x": [
+    630,
+    838
+   ],
+   "y": [
+    -3,
+    23
+   ]
+  },
+  {
+   "id": "W10",
+   "type": "int",
+   "desc": "WC1 | WC2",
+   "x": [
+    640,
+    812
+   ],
+   "y": [
+    188,
+    198
+   ]
+  },
+  {
+   "id": "W11",
+   "type": "ext",
+   "desc": "WC1 east / veranda NE",
+   "x": [
+    810,
+    838
+   ],
+   "y": [
+    -3,
+    250
+   ]
+  },
+  {
+   "id": "W12",
+   "type": "int",
+   "desc": "WC2 | kitchen",
+   "x": [
+    812,
+    820
+   ],
+   "y": [
+    198,
+    450
+   ]
+  },
+  {
+   "id": "W13",
+   "type": "int",
+   "desc": "BR2 | hall",
+   "x": [
+    325,
+    630
+   ],
+   "y": [
+    318,
+    328
+   ]
+  },
+  {
+   "id": "W14",
+   "type": "int",
+   "desc": "hall | living (sliding door)",
+   "x": [
+    325,
+    630
+   ],
+   "y": [
+    437,
+    450
+   ]
+  },
+  {
+   "id": "W15",
+   "type": "int",
+   "desc": "WC2 | living",
+   "x": [
+    630,
+    812
+   ],
+   "y": [
+    438,
+    450
+   ]
+  },
+  {
+   "id": "W16",
+   "type": "ext",
+   "desc": "kitchen north / veranda NE (door)",
+   "x": [
+    812,
+    1066
+   ],
+   "y": [
+    225,
+    252
+   ]
+  },
+  {
+   "id": "W17",
+   "type": "party",
+   "desc": "east (stairwell)",
+   "x": [
+    1041,
+    1066
+   ],
+   "y": [
+    225,
+    855
+   ]
+  },
+  {
+   "id": "W18",
+   "type": "party",
+   "desc": "south (apt 201 / corridor, entrance)",
+   "x": [
+    305,
+    1066
+   ],
+   "y": [
+    826,
+    855
+   ]
+  },
+  {
+   "id": "W19",
+   "type": "ext",
+   "desc": "living west / veranda SW (sliding glass door)",
+   "x": [
+    305,
+    326
+   ],
+   "y": [
+    450,
+    855
+   ]
+  }
+ ],
+ "columns": "50×25 approx at grid crossings (hatched on plan); modelled inside walls, not separately",
+ "openings": [
+  {
+   "id": "D1",
+   "type": "entrance door",
+   "wall": "W18",
+   "along": "x",
+   "from": 945,
+   "to": 1030,
+   "swing": "into LIV, hinge east"
+  },
+  {
+   "id": "D2",
+   "type": "door",
+   "desc": "hall → BR1",
+   "wall": "W4",
+   "along": "y",
+   "from": 345,
+   "to": 420,
+   "swing": "into BR1, hinge south"
+  },
+  {
+   "id": "D3",
+   "type": "door",
+   "desc": "hall → BR2",
+   "wall": "W13",
+   "along": "x",
+   "from": 548,
+   "to": 625,
+   "swing": "into BR2, hinge east"
+  },
+  {
+   "id": "D4",
+   "type": "door",
+   "desc": "BR2 → WC1",
+   "wall": "W8",
+   "along": "y",
+   "from": 32,
+   "to": 118,
+   "swing": "into WC1, hinge north"
+  },
+  {
+   "id": "D5",
+   "type": "door",
+   "desc": "hall → WC2",
+   "wall": "W8",
+   "along": "y",
+   "from": 332,
+   "to": 415,
+   "swing": "into WC2, hinge south"
+  },
+  {
+   "id": "D6",
+   "type": "sliding door",
+   "desc": "hall ↔ living",
+   "wall": "W14",
+   "along": "x",
+   "from": 532,
+   "to": 630
+  },
+  {
+   "id": "D7",
+   "type": "door",
+   "desc": "kitchen → veranda NE",
+   "wall": "W16",
+   "along": "x",
+   "from": 882,
+   "to": 968,
+   "swing": "onto veranda, hinge east"
+  },
+  {
+   "id": "D8",
+   "type": "sliding glass door",
+   "desc": "living ↔ veranda SW",
+   "wall": "W19",
+   "along": "y",
+   "from": 455,
+   "to": 668
+  },
+  {
+   "id": "WN1",
+   "type": "window",
+   "desc": "BR1 west",
+   "wall": "W2",
+   "along": "y",
+   "from": 23,
+   "to": 200
+  },
+  {
+   "id": "WN2",
+   "type": "window",
+   "desc": "BR2 bay north",
+   "wall": "W6",
+   "along": "x",
+   "from": 378,
+   "to": 555
+  },
+  {
+   "id": "WN3",
+   "type": "window",
+   "desc": "WC1 north",
+   "wall": "W9",
+   "along": "x",
+   "from": 740,
+   "to": 810
+  }
+ ],
+ "open_edges": [
+  {
+   "desc": "veranda SW railing west",
+   "x": [
+    20,
+    25
+   ],
+   "y": [
+    450,
+    830
+   ]
+  },
+  {
+   "desc": "veranda SW railing south",
+   "x": [
+    -5,
+    305
+   ],
+   "y": [
+    830,
+    855
+   ]
+  },
+  {
+   "desc": "veranda NE railing north",
+   "x": [
+    838,
+    1043
+   ],
+   "y": [
+    52,
+    57
+   ]
+  }
+ ],
+ "levels": {
+  "verandas_FFL_m": 154.35,
+  "interior": "not shown",
+  "floor_height": "not in PDF"
+ },
+ "accuracy_cm": "±1–2 where labelled; ±2–3 for measured-only items (1 px ≈ 0.85 cm)"
+}

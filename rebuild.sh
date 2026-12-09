@@ -16,5 +16,5 @@ mkdir -p docs
 cp build/web/index.html build/web/viewer.js build/web/raskroj.html build/web/apt205.glb build/web/site.json build/web/terrain.bin docs/
 # метка версии у скрипта: телефон/браузер не возьмёт старый viewer.js из кэша (GitHub Pages кэширует на 10 мин)
 V=$(date +%Y%m%d%H%M%S)
-sed -i '' "s|src=\"viewer.js[^\"]*\"|src=\"viewer.js?v=$V\"|" docs/index.html
+sed -i.bak "s|src=\"viewer.js[^\"]*\"|src=\"viewer.js?v=$V\"|" docs/index.html && rm -f docs/index.html.bak   # -i.bak: работает и в macOS, и в Linux
 touch docs/.nojekyll

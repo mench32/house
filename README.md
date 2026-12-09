@@ -15,11 +15,13 @@
 
 ## Команды
 ```
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt   # один раз
-brew install --cask blender                                          # один раз
+./setup.sh       # на новом компьютере: поставить Blender и Python-пакеты (.venv) и собрать всё
 ./rebuild.sh     # пересобрать всё: DXF, Blender (build/apt205.blend), рендеры, 3D для браузера, docs/
 ./view.sh        # открыть 3D локально
 ```
+Работает на macOS и Linux (на Linux Blender ставится вручную, `setup.sh` подскажет как). Модель собиралась на Blender 5.3.0.
+
 После `./rebuild.sh` закоммитить и запушить `docs/` — страница на GitHub Pages обновится сама.
 
-Исходный скан плана, PDF и фото в репозиторий не входят.
+Исходный скан и промежуточные этапы — `stages/`, фото — `photos/`, PDF разрешения — в корне.
+Не входит в репозиторий только `day-bed/` (скачанная модель IKEA, 405 МБ).

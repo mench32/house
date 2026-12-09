@@ -1,0 +1,171 @@
+# ─────────────────────────────────────────────────────────────
+# Слой 3 — ВСТРОЕННОЕ: кухня, встроенные шкафы, сантехника
+# Опирается на стены и проёмы. Правка здесь не трогает стены и проёмы.
+#
+# Элемент:
+#   id, type (wardrobe | …), desc, room
+#   rect:   [x0, y0, x1, y1] — прямоугольник в плане, мм (оси 1A × A, Y вверх по листу)
+#   z0:     низ, мм от пола (по умолчанию 0)
+#   height: высота, мм, или ceiling — до потолка помещения
+#   front:  north | south | east | west — куда смотрят фасады (north = вверх по листу)
+#   type: panel — тонкая панель на стене (фартук); материал builtin.panel / builtin.<id>.panel
+#   doors:  количество створок фасада
+#   src / assumed — как в других слоях
+# Материалы: 50_finish.yaml → builtin.body / builtin.front / builtin.<id>.body / builtin.<id>.front
+# ─────────────────────────────────────────────────────────────
+
+# ПЛИНТУС: полоса по периметру помещений (кроме санузлов и балконов), в дверных проёмах и под
+#   стоящим на полу встроенным (шкафы, нижние шкафы кухни, ниша холодильника) — разрыв.
+#   Это напольная плитка, заведённая на стену (материал: 50_finish.yaml → skirting / skirting.<room>).
+skirting:
+  height: 50          # мм над полом
+  thickness: 10       # мм от стены (было 15, уточнено 2026-11-28)
+  exclude_rooms: [WC1, WC2]   # балконы (outdoor) исключаются всегда
+  src: user           # со слов 2026-11-28
+
+builtin:
+  # Спальня 1: шкаф у нижней (южной) стены, от левой стены; по скану ≈185 × 65 см
+  - id: WR1
+    type: wardrobe
+    desc: "Встроенный шкаф, спальня 1"
+    room: BR1
+    rect: [0, -4250, 1850, -3600]
+    height: ceiling
+    front: north
+    doors: 3
+    src: plan_estimate
+    assumed: [width, depth, height, doors]
+
+  # Спальня 2: шкаф у нижней стены (к холлу), от левой стены; по скану ≈197 × 67 см
+  - id: WR2
+    type: wardrobe
+    desc: "Встроенный шкаф, спальня 2"
+    room: BR2
+    rect: [3250, -3200, 5200, -2550]
+    height: ceiling
+    front: north
+    doors: 3
+    src: plan_estimate
+    assumed: [width, depth, height, doors]
+
+  # ─────────────── КУХНЯ ───────────────
+  # Типы: cabinet — корпус + фасады (plinth — цоколь снизу, мм); slab — плита (столешница);
+  #       niche — ниша (две боковые стенки + шкафчик сверху: niche_height + top_height)
+  # group — в какую группу (галочку) попадает в 3D
+  # Размеры по скану: левый ряд вдоль стены санузла, правый — вдоль восточной стены, RF — ниша под холодильник.
+
+  # Левый ряд (варочная панель на плане ≈ y −3200…−3780)
+  - id: KB1
+    type: cabinet
+    group: Кухня
+    desc: "Нижние шкафы, левый ряд"
+    room: LDK
+    rect: [8200, -4460, 8780, -2540]       # корпус 580 + фасад внутри (столешница 600)
+    height: 860
+    plinth: 100
+    front: east
+    doors: 3
+    src: plan_estimate
+    assumed: [length, height, doors]
+  - id: CT1
+    type: slab
+    group: Кухня
+    desc: "Столешница, левый ряд"
+    room: LDK
+    rect: [8200, -4460, 8800, -2540]       # глубина 600 (со слов)
+    z0: 860
+    height: 40
+    front: east
+    src: user
+    assumed: [length, height]
+
+  # Правый ряд (мойка на плане ≈ y −3600…−4450)
+  # У балконной двери (северный конец) под столешницей — пустая ниша 1225 (со слов 2026-11-28):
+  #   шкафы от холодильника до y = −2540 − 1225 = −3765; столешница CT2 идёт до стены, как раньше.
+  - id: KB2
+    type: cabinet
+    group: Кухня
+    desc: "Нижние шкафы, правый ряд"
+    room: LDK
+    rect: [9820, -5150, 10400, -3765]
+    height: 860
+    plinth: 100
+    front: west
+    doors: 3
+    src: plan_estimate
+    assumed: [height, doors]
+  - id: CT2
+    type: slab
+    group: Кухня
+    desc: "Столешница, правый ряд"
+    room: LDK
+    rect: [9800, -5150, 10400, -2540]
+    z0: 860
+    height: 40
+    front: west
+    src: user
+    assumed: [length, height]
+
+  # Фартук: от столешницы (900) до низа верхних шкафов (1450), толщина 10, по длине столешниц; материал как у столешницы
+  - id: BS1
+    type: panel
+    group: Кухня
+    desc: "Фартук, левый ряд"
+    room: LDK
+    rect: [8200, -4460, 8210, -2540]
+    z0: 900
+    height: 550
+    front: east
+    src: user
+    assumed: [length, height, thickness]
+  - id: BS2
+    type: panel
+    group: Кухня
+    desc: "Фартук, правый ряд"
+    room: LDK
+    rect: [10390, -5150, 10400, -2540]
+    z0: 900
+    height: 550
+    front: west
+    src: user
+    assumed: [length, height, thickness]
+
+  # Верхние шкафы, серые фасады: высота 830, глубина 330 (замер 2026-11-28); длина и низ — пока по скану/допущение
+  # (на плане пунктир над левым рядом; над правым — допущение)
+  - id: KU1
+    type: cabinet
+    group: Кухня
+    desc: "Верхние шкафы, левый ряд"
+    room: LDK
+    rect: [8200, -4460, 8530, -2540]       # глубина 330 (замер 2026-11-28)
+    z0: 1450
+    height: 830                            # замер 2026-11-28
+    front: east
+    doors: 3
+    src: plan_estimate
+    assumed: [length, z0, doors]
+  - id: KU2
+    type: cabinet
+    group: Кухня
+    desc: "Верхние шкафы, правый ряд"
+    room: LDK
+    rect: [10070, -5150, 10400, -2540]     # глубина 330 (замер 2026-11-28)
+    z0: 1450
+    height: 830                            # замер 2026-11-28
+    front: west
+    doors: 4
+    src: assumed
+    assumed: [length, z0, doors, exists]
+
+  # Ниша под холодильник RF: высота ниши 2040 (со слов), над ней шкафчик 200 (со слов), дерево
+  - id: RF
+    type: niche
+    group: Кухня
+    desc: "Ниша под холодильник + шкафчик над ней"
+    room: LDK
+    rect: [9800, -5926, 10400, -5150]      # внутренняя ширина 740 (со слов) + 2 боковые стенки по 18 = 776, вплотную к правому ряду
+    niche_height: 2040
+    top_height: 200
+    front: west
+    src: user
+    assumed: []

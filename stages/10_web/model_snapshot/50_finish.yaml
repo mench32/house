@@ -1,0 +1,64 @@
+# ─────────────────────────────────────────────────────────────
+# ОТДЕЛКА (сбоку от слоёв): материалы и куда они назначены
+# Геометрию не меняет: правка этого файла только перекрашивает поверхности.
+#
+# materials: id → параметры
+#   color      — цвет (hex)
+#   texture    — путь к картинке (от корня проекта), бесшовная
+#   texture_size_mm — какой размер в реальности покрывает картинка [ширина, высота]
+#   tile_mm    — размер одной плитки [длина, высота] (справочно, src отдельно)
+#   roughness  — 0 глянец … 1 матовый
+#   alpha      — прозрачность (стекло)
+#
+# assign: что → материал. Более конкретный ключ важнее общего.
+#   wall_faces.<room>  — стороны стен, обращённые в помещение <room> (напр. wall_faces.WC1)
+#   walls.<id> / walls.<type> / walls.*  — стены целиком
+#   floor.<room> / floor.*, ceiling.<room> / ceiling.*
+#   openings.frame, openings.<id>.frame, openings.glass, openings.<id>.glass,
+#   openings.leaf, openings.<id>.leaf (полотна дверей), floor.threshold (пол в дверных проёмах), railing
+# ─────────────────────────────────────────────────────────────
+
+materials:
+  wall_white:  {color: "#F4F3F0", roughness: 0.9, src: user}          # «все стены белые»
+  ceiling:     {color: "#FAFAF8", roughness: 0.95, src: user}         # «потолок тоже белый»
+  tile:
+    color: "#C3B49C"                       # средний цвет: по фото → «темнее и песочнее» → «ещё песочнее» (v1 #CCC9C4, v2 #C1B8AA)
+    texture: textures/tile_albedo.png      # из сгенерированной текстуры (scripts/09_make_tile_texture.py)
+    texture_size_mm: [2400, 2400]          # картинка = 2 × 4 плитки
+    tile_mm: [1200, 600]
+    roughness: 0.35
+    src: {texture: user, color: photo_estimate, tile_mm: assumed}
+  frame:       {color: "#3A3A3A", roughness: 0.5, src: assumed}       # запасной цвет рам (сейчас нигде не используется)
+  wood:                                                              # все двери «под дерево»
+    color: "#98846B"                       # средний цвет фото образца
+    texture: textures/wood_door.png        # из реального фото photos/wood_door_sample.png (scripts/10_wood_from_photo.py)
+    texture_size_mm: [900, 1200]           # масштаб — оценка
+    roughness: 0.55
+    src: {color: photo, texture: user_photo, texture_size_mm: assumed}
+    # прежний вариант: textures/wood_oak.png (сгенерированный, #C8A27C)
+  frame_black: {color: "#111111", roughness: 0.7, src: user}          # «рамы в окнах и балконных дверях чёрные»
+  railing:     {color: "#5A5A5A", roughness: 0.5, src: assumed}
+  glass:       {color: "#BFD9E6", alpha: 0.3, roughness: 0.05, src: assumed}
+  assumed_highlight: {color: "#FF8C1A"}    # подсветка допущений (служебный)
+
+assign:
+  walls.*: wall_white
+  wall_faces.WC1: tile                     # санузлы: плитка на стенах до потолка
+  wall_faces.WC2: tile
+  floor.*: tile                            # «во всей квартире на полу такая же плитка»; в проёмах тоже — без порогов
+  ceiling.*: ceiling
+  openings.frame: frame
+  openings.WN1.frame: frame_black          # окна
+  openings.WN2.frame: frame_black
+  openings.WN3.frame: frame_black
+  openings.D7.frame: frame_black           # кухня → малый балкон
+  openings.D8.frame: frame_black           # гостиная → большой балкон
+  openings.D2.frame: wood                  # межкомнатные — дерево
+  openings.D3.frame: wood
+  openings.D4.frame: wood
+  openings.D5.frame: wood
+  openings.D6.frame: wood
+  openings.D1.frame: wood                  # входная — тоже дерево
+  openings.leaf: wood                      # полотна всех дверей (межкомнатные и входная)
+  openings.glass: glass
+  railing: railing

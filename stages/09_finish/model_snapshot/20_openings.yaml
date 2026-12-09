@@ -1,0 +1,34 @@
+# ─────────────────────────────────────────────────────────────
+# Слой 2 — ПРОЁМЫ: окна и двери
+# Опирается на стены из 10_shell.yaml.
+#
+# wall      — id стены
+# offset    — мм от ПЕРВОЙ точки стены (вдоль её оси) до начала проёма
+# width     — ширина проёма, мм
+# height    — высота проёма, мм         (нет → берётся из 00_project.yaml / opening_defaults)
+# sill      — высота низа проёма от пола (подоконник), мм; у дверей 0
+# template  — door · door_entrance · door_sliding · window
+# hinge     — у распашных дверей: start / end — у какого конца проёма петли
+#             (start = ближе к первой точке стены)
+# swing     — у распашных дверей: left / right — в какую сторону от стены
+#             открывается полотно (относительно направления обхода точек стены)
+# src       — откуда взяты положение и ширина (plan / measured / assumed)
+# glass     — стекло в проёме (по умолчанию: у окон да, у дверей нет)
+# assumed   — какие поля пока допущение (подсвечиваются в 3D)
+# ─────────────────────────────────────────────────────────────
+
+openings:
+  # --- двери ---
+  - {id: D1, desc: "Вход",                      wall: P1, offset: 6910, width: 850,  template: door_entrance, hinge: start, swing: right, src: plan, assumed: [height]}
+  - {id: D2, desc: "Холл → спальня 1",          wall: I1, offset: 3200, width: 750,  template: door,          hinge: end,   swing: right, src: plan, assumed: [height]}
+  - {id: D3, desc: "Холл → спальня 2",          wall: I5, offset: 2230, width: 770,  template: door,          hinge: end,   swing: left,  src: plan, assumed: [height]}
+  - {id: D4, desc: "Спальня 2 → санузел 1",     wall: I2, offset: 70,   width: 860,  template: door,          hinge: start, swing: left,  src: plan, assumed: [height]}
+  - {id: D5, desc: "Холл → санузел 2",          wall: I2, offset: 3070, width: 830,  template: door,          hinge: end,   swing: left,  src: plan, assumed: [height]}
+  - {id: D6, desc: "Холл ↔ гостиная (раздвижная)", wall: I6, offset: 2070, width: 980, template: door_sliding, src: plan, assumed: [height]}
+  - {id: D7, desc: "Кухня → малый балкон",      wall: E4, offset: 720,  width: 860,  template: door,          hinge: end,   swing: left,  src: plan, assumed: [height]}
+  - {id: D8, desc: "Гостиная ↔ большой балкон (раздвижная стеклянная)", wall: E5, offset: 50, width: 2130, template: door_sliding, glass: true, src: plan, assumed: [height]}
+
+  # --- окна ---
+  - {id: WN1, desc: "Спальня 1, запад",         wall: E1, offset: 5750, width: 1750, template: window, src: plan, assumed: [height, sill]}
+  - {id: WN2, desc: "Спальня 2, эркер, север",  wall: E2, offset: 1730, width: 1770, template: window, src: plan, assumed: [height, sill]}
+  - {id: WN3, desc: "Санузел 1, север",         wall: E3, offset: 1100, width: 700,  template: window, height: 600, sill: 1500, src: plan, assumed: [height, sill]}

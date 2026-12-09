@@ -1,0 +1,26 @@
+# ─────────────────────────────────────────────────────────────
+# ОТДЕЛКА (сбоку от слоёв): материалы и куда они назначены
+# Геометрию не меняет. Пока заглушки — заполним по фото (этап 9).
+#
+# materials: id → цвет (hex) и/или текстура
+# assign:    что → материал. Ключи: walls.<type>, walls.<id>, floor.<room>,
+#            ceiling.<room>, openings.frame, openings.<id>.frame, railing
+#            Более конкретный ключ важнее общего.
+# ─────────────────────────────────────────────────────────────
+
+materials:
+  wall_white:  {color: "#F2F0EB", src: assumed}
+  floor_tile:  {color: "#E8E6E1", src: assumed}   # белая плитка в комнатах (фото будет)
+  ceiling:     {color: "#FFFFFF", src: assumed}
+  frame:       {color: "#3A3A3A", src: assumed}
+  railing:     {color: "#5A5A5A", src: assumed}
+  glass:       {color: "#BFD9E6", alpha: 0.3, src: assumed}
+
+assign:
+  walls.ext: wall_white
+  walls.int: wall_white
+  walls.party: wall_white
+  floor.*: floor_tile
+  ceiling.*: ceiling
+  openings.frame: frame
+  railing: railing

@@ -3,7 +3,8 @@
 # Кэш браузера отключён: после ./rebuild.sh достаточно обновить вкладку.
 cd "$(dirname "$0")/build/web" || exit 1
 PORT=8205
-( sleep 1; open "http://localhost:$PORT/" ) &
+OPEN=open; command -v open >/dev/null 2>&1 || OPEN=xdg-open   # macOS / Linux
+( sleep 1; $OPEN "http://localhost:$PORT/" ) &
 echo "3D-модель (build/web): http://localhost:$PORT/   (остановить — Ctrl+C)"
 exec python3 -c '
 import http.server, sys

@@ -1,0 +1,242 @@
+<title>Раскрой ЛДСП: шкаф и обувница</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600&display=swap">
+<style>
+/* Layout: workshop cutting map — one column, each sheet drawn to scale with its cut sequence beside/below it */
+:root {
+  --bg: #f6f5f1;          /* paper */
+  --panel: #ffffff;
+  --fg: #23221f;
+  --muted: #6b6860;
+  --line: #d9d6cc;
+  --sheet: #ebe7dc;       /* raw board offcut */
+  --wood: #c9a47a;        /* wood decor part */
+  --wood-ink: #3b2a17;
+  --grey: #8e8f8c;        /* grey board part */
+  --grey-ink: #ffffff;
+  --cut: #b3261e;         /* saw cut / accent */
+  --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-head: "IBM Plex Sans Condensed", "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #1b1a18; --panel: #24231f; --fg: #ece9e1; --muted: #a39f94; --line: #3a3832; --sheet: #2f2d28;
+  --wood: #b58c5f; --wood-ink: #1d140a; --grey: #7c7d7a; --grey-ink: #ffffff; --cut: #ff7a6e; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #1b1a18; --panel: #24231f; --fg: #ece9e1; --muted: #a39f94; --line: #3a3832; --sheet: #2f2d28;
+  --wood: #b58c5f; --wood-ink: #1d140a; --grey: #7c7d7a; --grey-ink: #ffffff; --cut: #ff7a6e; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--font-body); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-block: 28px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--font-head); font-weight: 600; text-wrap: balance; margin: 0; letter-spacing: 0.01em; }
+h1 { font-size: clamp(26px, 4vw, 36px); line-height: 1.1; }
+h2 { font-size: 22px; }
+h3 { font-size: 17px; }
+p { margin: 0; max-width: 68ch; }
+.muted { color: var(--muted); }
+.mono, .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+header { display: grid; gap: 10px; }
+.eyebrow { font-family: var(--font-mono); font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line);
+  border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.fact { background: var(--panel); padding: 12px 14px; display: grid; gap: 2px; min-width: 0; }
+.fact b { font-family: var(--font-mono); font-size: 20px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fact span { font-size: 13px; color: var(--muted); }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px; color: var(--muted); align-items: center; }
+.sw { display: inline-block; width: 14px; height: 14px; border-radius: 2px; vertical-align: -2px; margin-right: 6px; border: 1px solid var(--line); }
+.sw.wood { background: var(--wood); } .sw.grey { background: var(--grey); } .sw.sheet { background: var(--sheet); }
+.sw.cut { background: none; border: none; border-top: 2px dashed var(--cut); height: 0; width: 18px; vertical-align: 3px; }
+
+section.mat { display: grid; gap: 18px; }
+.mat-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; }
+.sheet-card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; display: grid; gap: 14px; }
+.sheet-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; align-items: baseline; }
+.fill { font-family: var(--font-mono); font-size: 13px; color: var(--muted); }
+.draw { overflow-x: auto; }
+.draw svg { display: block; width: 100%; min-width: 520px; height: auto; }
+svg text { font-family: var(--font-mono); }
+.board { fill: var(--sheet); stroke: var(--muted); stroke-width: 3; }
+.trimline { fill: none; stroke: var(--muted); stroke-width: 2; stroke-dasharray: 12 10; }
+.p-wood { fill: var(--wood); stroke: var(--wood-ink); stroke-width: 2.5; }
+.p-grey { fill: var(--grey); stroke: var(--fg); stroke-width: 2.5; }
+.t-wood { fill: var(--wood-ink); } .t-grey { fill: var(--grey-ink); }
+.grain { stroke: var(--wood-ink); stroke-opacity: 0.18; stroke-width: 3; }
+.ripcut { stroke: var(--cut); stroke-width: 4; stroke-dasharray: 22 14; }
+.dim { fill: var(--muted); font-size: 44px; }
+.dimline { stroke: var(--muted); stroke-width: 2; }
+
+.steps { display: grid; gap: 6px; margin: 0; padding-left: 22px; }
+.steps li { padding-left: 4px; }
+.steps li::marker { font-family: var(--font-mono); color: var(--muted); }
+.steps .sub { color: var(--muted); font-size: 14px; }
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+table { border-collapse: collapse; width: 100%; min-width: 640px; font-size: 14px; }
+th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); font-weight: 500; }
+td.n { font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.group td { font-family: var(--font-head); font-weight: 600; background: var(--bg); }
+tbody tr:last-child td { border-bottom: none; }
+
+.csv { display: grid; gap: 10px; }
+.csv pre { margin: 0; padding: 12px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+  overflow-x: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.55; }
+button { font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 5px; border: 1px solid var(--fg); background: var(--fg);
+  color: var(--bg); cursor: pointer; justify-self: start; }
+button:focus-visible { outline: 3px solid var(--cut); outline-offset: 2px; }
+.notes { display: grid; gap: 8px; padding-left: 20px; margin: 0; }
+a { color: inherit; text-underline-offset: 3px; }
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Лист 2800 × 2070 × 18 · пропил 4 мм · обрез кромки листа 10 мм</div>
+    <h1>Раскрой ЛДСП: шкаф у холодильника, обувница, фасад посудомойки</h1>
+    <p class="muted">Размеры деталей — для распила, кромка 1,5 мм уже вычтена. Схема гильотинная: сначала продольные резы на полосы вдоль листа, потом поперечные резы внутри полосы. Первый размер детали — вдоль волокон, волокна у декора идут вдоль длинной стороны листа (2800).</p>
+  </header>
+
+  <div class="facts" id="facts"></div>
+
+  <div class="legend">
+    <span><i class="sw wood"></i>ЛДСП под дерево</span>
+    <span><i class="sw grey"></i>ЛДСП серый</span>
+    <span><i class="sw sheet"></i>остаток листа</span>
+    <span><i class="sw cut"></i>продольный рез на полосы</span>
+  </div>
+
+  <div id="sheets" style="display:grid;gap:28px"></div>
+
+  <section class="mat">
+    <h2>Все детали</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th>Изделие</th><th>Деталь</th><th>Шт</th><th>Распил, мм</th><th>Кромка</th><th>Волокна в изделии</th></tr></thead>
+      <tbody id="parts"></tbody>
+    </table></div>
+  </section>
+
+  <section class="mat">
+    <h2>Что сказать в цехе</h2>
+    <ul class="notes">
+      <li>Декор под дерево: волокна вдоль 2800, детали не поворачивать. На листе детали лежат длинной стороной вдоль 2800, поэтому двери шкафа и фасад посудомойки лежат «боком», а в изделии их волокна вертикальные. У дверей обувницы волокна горизонтальные (вдоль ширины 680). Серый однотонный — можно крутить.</li>
+      <li>Кромка древесная 1,5 мм (и на серых деталях тоже), всего около 30,4 м — брать 33–35 м.</li>
+      <li>Двери обувницы: после распила и до кромки срезать правый верхний угол 40 × 40 (если смотреть на лицевую сторону); кромка идёт и по скосу.</li>
+      <li>Фасад посудомойки взят с запасом +50 мм по высоте — подрезать по месту.</li>
+      <li>Отверстия: эксцентрики Ø15 (Minifix 15/18) — 26 в шкафу, 12 в обувнице, рядом шканты Ø8; можно заказать присадку в цехе или сверлить дома.</li>
+    </ul>
+  </section>
+
+  <section class="mat csv">
+    <h2>Список для CutList Optimizer</h2>
+    <p class="muted">Если хочешь перепроверить раскладку в бесплатном раскройщике <a href="https://www.cutlistoptimizer.com/" target="_blank" rel="noopener">cutlistoptimizer.com</a>: заведи лист 2800 × 2070, пропил 4, и внеси детали — длина, ширина, количество, название. Колонки при импорте сопоставь вручную.</p>
+    <pre id="csv"></pre>
+    <button id="copy" type="button">Скопировать список</button>
+  </section>
+</div>
+
+<script>
+const DATA = {"sheet": [2800, 2070], "trim": 10, "kerf": 4, "wood": [{"strips": [{"y": 0, "w": 710.5, "len": 2238.5, "parts": [{"tag": "Боковина 1", "name": "Боковина", "item": "Шкаф", "l": 2238.5, "w": 710.5, "edge": "перед + верх", "grain": "вертикально", "x": 0, "y": 0, "L": 2238.5, "W": 710.5, "rot": false}]}, {"y": 714.5, "w": 710.5, "len": 2238.5, "parts": [{"tag": "Боковина 2", "name": "Боковина", "item": "Шкаф", "l": 2238.5, "w": 710.5, "edge": "перед + верх", "grain": "вертикально", "x": 0, "y": 714.5, "L": 2238.5, "W": 710.5, "rot": false}]}, {"y": 1429.0, "w": 606, "len": 2136, "parts": [{"tag": "Фасад", "name": "Фасад", "item": "Посудомойка", "l": 774, "w": 606, "edge": "4 стороны", "grain": "вертикально (774 — высота)", "x": 0, "y": 1429.0, "L": 774, "W": 606, "rot": false}, {"tag": "Дверь 1", "name": "Дверь", "item": "Обувница", "l": 677, "w": 327, "edge": "4 стороны + скос 40×40", "grain": "горизонтально", "x": 778, "y": 1429.0, "L": 677, "W": 327, "rot": false}, {"tag": "Дверь 2", "name": "Дверь", "item": "Обувница", "l": 677, "w": 327, "edge": "4 стороны + скос 40×40", "grain": "горизонтально", "x": 1459, "y": 1429.0, "L": 677, "W": 327, "rot": false}]}], "used_w": 2035.0, "fill": 70.6}, {"strips": [{"y": 0, "w": 381, "len": 2231, "parts": [{"tag": "Дверь левая", "name": "Дверь левая", "item": "Шкаф", "l": 2231, "w": 381, "edge": "4 стороны", "grain": "вертикально", "x": 0, "y": 0, "L": 2231, "W": 381, "rot": false}]}, {"y": 385, "w": 380, "len": 2231, "parts": [{"tag": "Дверь правая", "name": "Дверь правая", "item": "Шкаф", "l": 2231, "w": 380, "edge": "4 стороны", "grain": "вертикально", "x": 0, "y": 385, "L": 2231, "W": 380, "rot": false}]}, {"y": 769, "w": 168.5, "len": 2304.0, "parts": [{"tag": "Боковина 1", "name": "Боковина", "item": "Обувница", "l": 789.5, "w": 168.5, "edge": "перед + низ", "grain": "вертикально", "x": 0, "y": 769, "L": 789.5, "W": 168.5, "rot": false}, {"tag": "Боковина 2", "name": "Боковина", "item": "Обувница", "l": 789.5, "w": 168.5, "edge": "перед + низ", "grain": "вертикально", "x": 793.5, "y": 769, "L": 789.5, "W": 168.5, "rot": false}, {"tag": "Верх", "name": "Верх", "item": "Обувница", "l": 717, "w": 168.5, "edge": "перед + 2 торца", "grain": "вдоль длины", "x": 1587.0, "y": 769, "L": 717, "W": 168.5, "rot": false}]}, {"y": 941.5, "w": 168.5, "len": 684, "parts": [{"tag": "Полка", "name": "Полка", "item": "Обувница", "l": 684, "w": 168.5, "edge": "перед", "grain": "вдоль длины", "x": 0, "y": 941.5, "L": 684, "W": 168.5, "rot": false}]}], "used_w": 1110.0, "fill": 38.0}], "grey": [{"strips": [{"y": 0, "w": 740, "len": 2222, "parts": [{"tag": "Задняя стенка", "name": "Задняя стенка", "item": "Шкаф", "l": 2222, "w": 740, "edge": "нет", "grain": "—", "x": 0, "y": 0, "L": 2222, "W": 740, "rot": false}]}, {"y": 744, "w": 710.5, "len": 2399, "parts": [{"tag": "Верх", "name": "Верх", "item": "Шкаф", "l": 740, "w": 710.5, "edge": "перед (740)", "grain": "—", "x": 0, "y": 744, "L": 740, "W": 710.5, "rot": false}, {"tag": "Полка 1", "name": "Полка", "item": "Шкаф", "l": 740, "w": 662.5, "edge": "перед (740)", "grain": "—", "x": 744, "y": 744, "L": 740, "W": 662.5, "rot": false}, {"tag": "Полка 2", "name": "Полка", "item": "Шкаф", "l": 740, "w": 662.5, "edge": "перед (740)", "grain": "—", "x": 1488, "y": 744, "L": 740, "W": 662.5, "rot": false}, {"tag": "Дно", "name": "Дно", "item": "Обувница", "l": 684, "w": 167, "edge": "перед + зад", "grain": "—", "x": 2232, "y": 744, "L": 167, "W": 684, "rot": true}]}], "used_w": 1454.5, "fill": 56.3}], "parts": {"wood": [["Боковина", "Шкаф", 2238.5, 710.5, 2, "перед + верх", "вертикально"], ["Дверь правая", "Шкаф", 2231, 380, 1, "4 стороны", "вертикально"], ["Дверь левая", "Шкаф", 2231, 381, 1, "4 стороны", "вертикально"], ["Верх", "Обувница", 717, 168.5, 1, "перед + 2 торца", "вдоль длины"], ["Боковина", "Обувница", 789.5, 168.5, 2, "перед + низ", "вертикально"], ["Полка", "Обувница", 684, 168.5, 1, "перед", "вдоль длины"], ["Дверь", "Обувница", 677, 327, 2, "4 стороны + скос 40×40", "горизонтально"], ["Фасад", "Посудомойка", 774, 606, 1, "4 стороны", "вертикально (774 — высота)"]], "grey": [["Задняя стенка", "Шкаф", 2222, 740, 1, "нет", "—"], ["Верх", "Шкаф", 740, 710.5, 1, "перед (740)", "—"], ["Полка", "Шкаф", 740, 662.5, 2, "перед (740)", "—"], ["Дно", "Обувница", 684, 167, 1, "перед + зад", "—"]]}};
+const [SL, SW] = DATA.sheet, TRIM = DATA.trim, KERF = DATA.kerf;
+const fmt = (v) => String(v).replace('.', ',');
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// summary facts
+const woodN = DATA.wood.length, greyN = DATA.grey.length;
+const facts = [
+  [woodN, 'лист(а) под дерево'], [greyN, 'лист серого'],
+  ['~30,4 м', 'кромки (брать 33–35)'], [DATA.parts.wood.reduce((s, p) => s + p[4], 0) + DATA.parts.grey.reduce((s, p) => s + p[4], 0), 'деталей всего'],
+];
+document.getElementById('facts').innerHTML = facts.map(([b, s]) => `<div class="fact"><b>${b}</b><span>${s}</span></div>`).join('');
+
+function sheetSVG(sh, mat) {
+  const M = 120;                                    // поле под размеры слева и сверху
+  const W = SL + M + 20, H = SW + M + 20;
+  const ox = M, oy = M;
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Схема листа">`;
+  s += `<rect class="board" x="${ox}" y="${oy}" width="${SL}" height="${SW}"/>`;
+  s += `<rect class="trimline" x="${ox + TRIM}" y="${oy + TRIM}" width="${SL - 2 * TRIM}" height="${SW - 2 * TRIM}"/>`;
+  // размеры листа
+  s += `<line class="dimline" x1="${ox}" y1="${oy - 60}" x2="${ox + SL}" y2="${oy - 60}"/>`;
+  s += `<text class="dim" x="${ox + SL / 2}" y="${oy - 75}" text-anchor="middle">2800 · волокна вдоль →</text>`;
+  s += `<text class="dim" x="${ox - 70}" y="${oy + SW / 2}" text-anchor="middle" transform="rotate(-90 ${ox - 70} ${oy + SW / 2})">2070</text>`;
+  sh.strips.forEach((st, i) => {
+    const y0 = oy + TRIM + st.y;
+    // продольный рез под полосой
+    const yc = y0 + st.w + KERF / 2;
+    if (yc < oy + SW - TRIM) s += `<line class="ripcut" x1="${ox}" y1="${yc}" x2="${ox + SL}" y2="${yc}"/>`;
+    s += `<text class="dim" x="${ox + SL - 12}" y="${y0 + st.w / 2 + 15}" text-anchor="end" style="fill:var(--muted)">${fmt(st.w)}</text>`;
+    st.parts.forEach((q) => {
+      const x = ox + TRIM + q.x, y = y0;
+      const cls = mat === 'wood' ? 'wood' : 'grey';
+      s += `<rect class="p-${cls}" x="${x}" y="${y}" width="${q.L}" height="${q.W}"/>`;
+      if (mat === 'wood') {                             // волокна вдоль длины детали
+        for (let gy = y + 28; gy < y + q.W - 10; gy += 34)
+          s += `<line class="grain" x1="${x + 14}" y1="${gy}" x2="${x + q.L - 14}" y2="${gy + ((gy * 7) % 9) - 4}"/>`;
+      }
+      const big = Math.max(26, Math.min(64, q.W * 0.24, q.L * 0.09));
+      const cx = x + q.L / 2, cy = y + q.W / 2;
+      const t = `t-${cls}`;
+      const dims = q.rot ? `${fmt(q.w)} × ${fmt(q.l)} ↻` : `${fmt(q.l)} × ${fmt(q.w)}`;
+      if (q.W >= 250) {
+        s += `<text class="${t}" x="${cx}" y="${cy - big * 0.35}" text-anchor="middle" font-size="${big}" font-weight="500">${esc(q.item)} · ${esc(q.tag)}</text>`;
+        s += `<text class="${t}" x="${cx}" y="${cy + big * 0.95}" text-anchor="middle" font-size="${big * 0.9}">${dims}</text>`;
+        if (mat === 'wood') s += `<text class="${t}" x="${cx}" y="${cy + big * 2.1}" text-anchor="middle" font-size="${big * 0.7}" opacity="0.8">волокна в изделии: ${esc(q.grain)}</text>`;
+      } else {
+        const fs = Math.min(big, 40);
+        s += `<text class="${t}" x="${cx}" y="${cy + fs * 0.35}" text-anchor="middle" font-size="${fs}">${esc(q.item)} · ${esc(q.tag)} · ${dims}</text>`;
+      }
+    });
+  });
+  return s + '</svg>';
+}
+
+function steps(sh) {
+  const li = [`<li>Обрезать заводскую кромку листа: по ${TRIM} мм со всех сторон.</li>`];
+  sh.strips.forEach((st, i) => {
+    const cuts = st.parts.map((q) => fmt(q.L)).join(' → ');
+    const trims = st.parts.filter((q) => q.W < st.w).map((q) => `${esc(q.tag)} (${esc(q.item.toLowerCase())}) — довести по ширине до ${fmt(q.W)}`);
+    li.push(`<li>Продольный рез: полоса ${i + 1} шириной <span class="num">${fmt(st.w)}</span> мм.<br>` +
+      `<span class="sub">Поперёк полосы: <span class="num">${cuts}</span>` + (trims.length ? `; ${trims.join('; ')}` : '') + `.</span></li>`);
+  });
+  const rest = SW - 2 * TRIM - sh.used_w - KERF;
+  if (rest > 50) li.push(`<li class="sub">Остаток: полоса ${fmt(Math.round(rest))} × ${SL - 2 * TRIM} мм — целый кусок, можно оставить себе.</li>`);
+  return `<ol class="steps">${li.join('')}</ol>`;
+}
+
+const out = [];
+[['wood', 'ЛДСП под дерево'], ['grey', 'ЛДСП серый']].forEach(([mat, label]) => {
+  const cards = DATA[mat].map((sh, i) => `
+    <div class="sheet-card">
+      <div class="sheet-top"><h3>${label} · лист ${i + 1} из ${DATA[mat].length}</h3><span class="fill">заполнение ${fmt(sh.fill)} %</span></div>
+      <div class="draw">${sheetSVG(sh, mat)}</div>
+      ${steps(sh)}
+    </div>`).join('');
+  out.push(`<section class="mat"><div class="mat-head"><h2>${label}</h2><span class="muted">${DATA[mat].length} лист(а)</span></div>${cards}</section>`);
+});
+document.getElementById('sheets').innerHTML = out.join('');
+
+// таблица деталей и CSV
+const rows = [], csv = ['Длина;Ширина;Кол-во;Название;Материал'];
+[['wood', 'Под дерево'], ['grey', 'Серый']].forEach(([mat, label]) => {
+  rows.push(`<tr class="group"><td colspan="6">${label}</td></tr>`);
+  DATA.parts[mat].forEach(([name, item, l, w, n, edge, grain]) => {
+    rows.push(`<tr><td>${esc(item)}</td><td>${esc(name)}</td><td class="n">${n}</td><td class="n">${fmt(l)} × ${fmt(w)}</td><td>${esc(edge)}</td><td>${esc(grain)}</td></tr>`);
+    csv.push(`${fmt(l)};${fmt(w)};${n};${item} ${name};${label}`);
+  });
+});
+document.getElementById('parts').innerHTML = rows.join('');
+const csvText = csv.join('\n');
+document.getElementById('csv').textContent = csvText;
+const btn = document.getElementById('copy');
+btn.addEventListener('click', () => {
+  const done = () => { btn.textContent = 'Скопировано'; setTimeout(() => (btn.textContent = 'Скопировать список'), 1600); };
+  const fallback = () => { const r = document.createRange(); r.selectNodeContents(document.getElementById('csv'));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); btn.textContent = 'Выделено — нажми Ctrl/⌘+C'; };
+  try { navigator.clipboard.writeText(csvText).then(done, fallback); } catch (e) { fallback(); }
+});
+</script>

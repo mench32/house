@@ -1,0 +1,139 @@
+# ─────────────────────────────────────────────────────────────
+# ОТДЕЛКА (сбоку от слоёв): материалы и куда они назначены
+# Геометрию не меняет: правка этого файла только перекрашивает поверхности.
+#
+# materials: id → параметры
+#   color      — цвет (hex)
+#   texture    — путь к картинке (от корня проекта), бесшовная
+#   texture_size_mm — какой размер в реальности покрывает картинка [ширина, высота]
+#   tile_mm    — размер одной плитки [длина, высота] (справочно, src отдельно)
+#   roughness  — 0 глянец … 1 матовый
+#   metallic   — 0 … 1 (зеркало / металл)
+#   alpha      — прозрачность (стекло)
+#
+# assign: что → материал. Более конкретный ключ важнее общего.
+#   wall_faces.<room>  — стороны стен, обращённые в помещение <room> (напр. wall_faces.WC1)
+#   walls.<id> / walls.<type> / walls.*  — стены целиком
+#   floor.<room> / floor.*, ceiling.<room> / ceiling.*
+#   openings.frame, openings.<id>.frame, openings.glass, openings.<id>.glass,
+#   openings.leaf, openings.<id>.leaf (полотна дверей), openings.windowsill / openings.<id>.windowsill, openings.hardware / openings.<id>.hardware (ручки), floor.threshold (пол в дверных проёмах), railing
+#   skirting / skirting.<room> — вертикальные грани плинтуса; skirting.top / skirting.<room>.top — верхняя грань
+#   builtin.body / builtin.front / builtin.<id>.body / builtin.<id>.front (встроенная мебель)
+#   builtin.top (столешницы), builtin.panel (панели на стене: фартук)
+#   мебель (40_furniture.yaml): материал задаётся прямо в части (material: <id>)
+# ─────────────────────────────────────────────────────────────
+
+materials:
+  wall_white:  {color: "#F4F3F0", roughness: 0.9, src: user}          # «все стены белые»
+  ceiling:     {color: "#FAFAF8", roughness: 0.95, src: user}         # «потолок тоже белый»
+  tile:
+    color: "#C3B49C"                       # средний цвет: по фото → «темнее и песочнее» → «ещё песочнее» (v1 #CCC9C4, v2 #C1B8AA)
+    texture: textures/tile_albedo.png      # из сгенерированной текстуры (scripts/09_make_tile_texture.py)
+    texture_size_mm: [2400, 2400]          # картинка = 2 × 4 плитки
+    tile_mm: [1200, 600]
+    roughness: 0.35
+    src: {texture: user, color: photo_estimate, tile_mm: assumed}
+  frame:       {color: "#3A3A3A", roughness: 0.5, src: assumed}       # запасной цвет рам (сейчас нигде не используется)
+  wood:                                                              # все двери «под дерево»
+    color: "#98846B"                       # средний цвет фото образца
+    texture: textures/wood_door.png        # из реального фото photos/wood_door_sample.png (scripts/10_wood_from_photo.py)
+    texture_size_mm: [900, 1200]           # масштаб — оценка
+    roughness: 0.55
+    src: {color: photo, texture: user_photo, texture_size_mm: assumed}
+    # прежний вариант: textures/wood_oak.png (сгенерированный, #C8A27C)
+  frame_black: {color: "#111111", roughness: 0.7, src: user}          # «рамы в окнах и балконных дверях чёрные»
+  hardware_black: {color: "#161616", metallic: 0.6, roughness: 0.35, src: user}   # ручки дверей и накладки скважин — чёрные
+  windowsill:  {color: "#F2F1EE", roughness: 0.4, src: assumed}       # подоконник: белый полуглянец (цвет — допущение)
+  railing:     {color: "#5A5A5A", roughness: 0.5, src: assumed}
+  countertop:
+    color: "#90887C"
+    texture: textures/countertop.png       # из фото photos/countertop.png (scripts/12_countertop_texture.py)
+    texture_size_mm: [600, 430]            # по глубине — ровно столешница (фото от стены до края)
+    roughness: 0.3
+    src: {texture: user_photo}
+  marble_kitchen:                          # фартук и столешница: светлый «мрамор» с диагональными прожилками
+    color: "#C5C4C3"
+    texture: textures/marble_kitchen.png   # из фото photos/kitchen_backsplash.png (scripts/14_marble_texture.py)
+    texture_size_mm: [953, 493]            # высота фото ≈ высота фартука (оценка)
+    roughness: 0.25
+    src: {texture: user_photo, texture_size_mm: assumed}
+  marble_kitchen_top:                      # то же для столешницы: картинка повёрнута, длинная сторона — вдоль столешницы
+    color: "#C5C4C3"
+    texture: textures/marble_kitchen_top.png
+    texture_size_mm: [493, 953]
+    roughness: 0.25
+    src: {texture: user_photo, texture_size_mm: assumed}
+  furn_grey:   {color: "#8E8F8C", roughness: 0.6, src: assumed}       # IKEA BRIMNES «серый» — условно
+  furn_white:  {color: "#F1F0EB", roughness: 0.5, src: user}           # IKEA HEMNES белая морилка — «кровать белая»
+  mattress:    {color: "#EEEDEA", roughness: 0.9, src: assumed}
+  table_beech: {color: "#6E5340", roughness: 0.5, src: assumed}       # IKEA SKANSNÄS шпон бука коричневый — условно
+  chair_cord:  {color: "#D8CCB4", roughness: 0.9, src: assumed}       # сиденье SKANSNÄS: плетение из бумажного шнура (цвет по фото, условно)
+  sofa_fabric:                                                       # IKEA GUNNARED тёмно-серый (текстура сгенерирована)
+    color: "#515356"
+    texture: textures/gunnared_dark_grey.png   # scripts/13_fabric_texture.py
+    texture_size_mm: [200, 200]
+    roughness: 0.95
+    src: {color: user, texture: generated}
+  mirror:      {color: "#E6EAEC", metallic: 1.0, roughness: 0.02, src: user}   # зеркало (в браузере — живое отражение, подложка серая)
+  appliance_steel:  {color: "#3C3E41", roughness: 0.35, src: bosch}   # антрацитовая сталь (Bosch KGN49OCAF)
+  appliance_handle: {color: "#2B2C2E", roughness: 0.4, src: assumed}
+  alu_white:        {color: "#F2F2F0", roughness: 0.75, src: user}      # шкаф CAB2 на балконе — алюминий, белый матовый
+  alu_grey:         {color: "#8E9399", metallic: 0.6, roughness: 0.4, src: user}    # шкаф-колонна CAB3 на балконе — металлический серый (со слов: чтобы лучше видно)
+  alu_satin:        {color: "#B9BCBF", metallic: 1.0, roughness: 0.45, src: assumed}   # ножки шкафа CAB2 — алюминий (условно)
+  rod_chrome:       {color: "#C9CBCD", metallic: 1.0, roughness: 0.25, src: assumed}   # штанга для плечиков в шкафу CAB1 — хром (условно)
+  tv_black:         {color: "#141416", roughness: 0.5, src: user}       # телевизор 55" — чёрный корпус
+  tv_screen:        {color: "#07080A", roughness: 0.08, src: assumed}   # экран (выключен), глянцевый
+  washer_white:     {color: "#F2F2F0", roughness: 0.3, src: assumed}    # стиральная машина Bosch WGG244ZCGR — белая
+  washer_glass:     {color: "#2A2F35", roughness: 0.05, src: assumed}   # стекло люка (тёмное, условно)
+  hob_glass:        {color: "#0B0B0C", roughness: 0.05, src: user}      # варочная панель / дверь духовки — чёрное стекло, глянец
+  hob_marks:        {color: "#45474B", roughness: 0.3, src: assumed}    # рисунок конфорок и сенсора на стекле (серый)
+  oven_black:       {color: "#151516", roughness: 0.45, src: user}      # духовой шкаф — чёрный корпус/панель
+  wardrobe_grey:  {color: "#B0A8A2", roughness: 0.6, src: photo}       # встроенные шкафы: однотонный тёплый серый, матовый (photos/wardrobe_surface.png)
+  curtain_mustard: {color: "#C49A4E", roughness: 0.95, src: user_photo}     # штора в гостиной — горчичная (по картинке IKEA от пользователя)
+  tulle_white:     {color: "#F7F6F2", alpha: 0.45, roughness: 0.9, src: user} # тюль белый полупрозрачный (прозрачность — допущение)
+  curtain_rail:    {color: "#F1F1EF", roughness: 0.5, src: assumed}          # карниз VIDGA — белый
+  glass:       {color: "#BFD9E6", alpha: 0.3, roughness: 0.05, src: assumed}
+  assumed_highlight: {color: "#FF8C1A"}    # подсветка допущений (служебный)
+
+assign:
+  walls.*: wall_white
+  wall_faces.WC1: tile                     # санузлы: плитка на стенах до потолка
+  wall_faces.WC2: tile
+  floor.*: tile                            # «во всей квартире на полу такая же плитка»; в проёмах тоже — без порогов
+  skirting: tile                           # плинтус: вертикальная грань — та же напольная плитка (7 см на стене)
+  skirting.top: wall_white                 # верхняя (горизонтальная) грань плинтуса — белая, как стена
+  ceiling.*: ceiling
+  openings.frame: frame
+  openings.WN1.frame: frame_black          # окна
+  openings.WN2.frame: frame_black
+  openings.WN3.frame: frame_black
+  openings.WN1.leaf: frame_black           # створки окон-слайдеров
+  openings.WN2.leaf: frame_black
+  openings.windowsill: windowsill          # подоконники (WN1, WN2)
+  openings.D7.frame: frame_black           # кухня → малый балкон
+  openings.D7.leaf: frame_black            # створка D7 — чёрная рама со стеклом
+  openings.D8.frame: frame_black           # гостиная → большой балкон
+  openings.D8.leaf: frame_black            # створки D8 — чёрный профиль со стеклом
+  openings.D2.frame: wood                  # межкомнатные — дерево
+  openings.D3.frame: wood
+  openings.D4.frame: wood
+  openings.D5.frame: wood
+  openings.D6.frame: wood
+  openings.D1.frame: wood                  # входная — тоже дерево
+  openings.leaf: wood                      # полотна всех дверей (межкомнатные и входная)
+  openings.glass: glass
+  openings.hardware: hardware_black        # ручки и накладки на замочные скважины всех дверей
+  railing: tile                            # бортик балкона — плитка, как пол
+  railing.glass: glass                     # стеклянная перегородка над бортиком
+  builtin.body: wardrobe_grey              # встроенные шкафы — серые (фото поверхности)
+  builtin.front: wardrobe_grey
+  builtin.handle: frame_black              # ручки встроенных шкафов — чёрные, как у шкафа CAB1
+  builtin.top: marble_kitchen_top          # столешницы (прежний вариант: countertop — тёмное фото photos/countertop.png)
+  builtin.panel: marble_kitchen            # фартук
+  builtin.KB1.body: wood                   # нижние шкафы кухни — как двери
+  builtin.KB1.front: wood
+  builtin.KB2.body: wood
+  builtin.KB2.front: wood
+  builtin.RF.body: wood                    # ниша холодильника и шкафчик над ней — как двери
+  builtin.RF.front: wood
+  # верхние шкафы KU1, KU2 — серые (builtin.body / builtin.front); фото поверхности ждём, пока тот же серый

@@ -1,0 +1,218 @@
+"""Load data/model/*.yaml, validate, and compute 2D geometry shared by DXF and 3D exporters.
+
+Coordinates: mm, X right, Y up (as on the sheet), origin grid 1A × A.
+"""
+from __future__ import annotations
+import math, pathlib
+from dataclasses import dataclass, field
+import yaml
+from shapely.geometry import LineString, Point, Polygon, MultiPolygon, box
+from shapely.ops import unary_union, substring, polylabel
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+MODEL_DIR = ROOT / "data/model"
+WALL_TYPES = ("ext", "party", "int", "railing")
+TEMPLATES = ("door", "door_entrance", "door_sliding", "window")
+
+
+class ModelError(Exception):
+    pass
+
+
+@dataclass
+class Wall:
+    id: str; type: str; thickness: float; points: list; align: str; desc: str; src: str
+    axis: LineString = None          # centre line
+    poly: Polygon = None             # full footprint (no cuts)
+
+
+@dataclass
+class Opening:
+    id: str; wall: str; offset: float; width: float; template: str
+    height: float; sill: float; hinge: str | None; swing: str | None
+    desc: str; src: str; assumed: list; glass: bool = False
+    leaf: str = "open"; slide: dict = None
+    reveal: dict = None              # {side: left|right, depth: mm} — frame set back from that wall face
+    cut: Polygon = None              # footprint through the whole wall thickness
+    seg: LineString = None           # opening segment on the wall axis
+
+
+@dataclass
+class Room:
+    id: str; name: str; seed: tuple; outdoor: bool
+    poly: Polygon = None
+    label_pt: tuple = None
+
+
+@dataclass
+class Model:
+    project: dict; walls: dict; openings: dict; rooms: dict; blocks: list
+    finish: dict; builtin: list; furniture: list
+    appliances: list = field(default_factory=list)
+    layer_files: dict = field(default_factory=dict)
+    skirting: dict = None            # 30_builtin.yaml → skirting: {height, thickness, exclude_rooms}
+
+
+def _load(name):
+    p = MODEL_DIR / name
+    return yaml.safe_load(p.read_text()) or {}, p
+
+
+def wall_polygon(points, thickness, align="center"):
+    line = LineString(points)
+    half = thickness / 2
+    if align in ("left", "right"):
+        line = line.offset_curve(half if align == "left" else -half, join_style="mitre")
+    poly = line.buffer(half, cap_style="flat", join_style="mitre", mitre_limit=10)
+    return line, poly
+
+
+def load_model() -> Model:
+    proj, p0 = _load("00_project.yaml")
+    shell, p1 = _load("10_shell.yaml")
+    ops, p2 = _load("20_openings.yaml")
+    bi, p3 = _load("30_builtin.yaml")
+    fu, p4 = _load("40_furniture.yaml")
+    fin, p5 = _load("50_finish.yaml")
+    ap, p6 = _load("45_appliances.yaml") if (MODEL_DIR / "45_appliances.yaml").exists() else ({}, None)
+    errors = []
+
+    walls = {}
+    for w in shell.get("walls", []):
+        wid = w.get("id")
+        if wid in walls: errors.append(f"стена {wid}: повторяющийся id")
+        if w.get("type") not in WALL_TYPES: errors.append(f"стена {wid}: неизвестный type {w.get('type')}")
+        if len(w.get("points", [])) < 2: errors.append(f"стена {wid}: нужно минимум 2 точки")
+        if not w.get("thickness", 0) > 0: errors.append(f"стена {wid}: thickness должна быть > 0")
+        if errors: continue
+        W = Wall(wid, w["type"], float(w["thickness"]), w["points"], w.get("align", "center"),
+                 w.get("desc", ""), w.get("src", "plan"))
+        W.axis, W.poly = wall_polygon(W.points, W.thickness, W.align)
+        walls[wid] = W
+
+    dflt = proj.get("opening_defaults", {})
+    openings = {}
+    for o in ops.get("openings", []):
+        oid = o.get("id")
+        if oid in openings: errors.append(f"проём {oid}: повторяющийся id"); continue
+        if o.get("wall") not in walls: errors.append(f"проём {oid}: нет стены {o.get('wall')}"); continue
+        t = o.get("template")
+        if t not in TEMPLATES: errors.append(f"проём {oid}: неизвестный template {t}"); continue
+        W = walls[o["wall"]]
+        s0, s1 = float(o["offset"]), float(o["offset"]) + float(o["width"])
+        if s0 < 0 or s1 > W.axis.length + 1e-6:
+            errors.append(f"проём {oid}: выходит за стену {W.id} (offset {s0:.0f}…{s1:.0f}, длина стены {W.axis.length:.0f})"); continue
+        if t in ("door", "door_entrance") and (o.get("hinge") not in ("start", "end") or o.get("swing") not in ("left", "right")):
+            errors.append(f"проём {oid}: у распашной двери нужны hinge (start/end) и swing (left/right)"); continue
+        O = Opening(oid, W.id, s0, float(o["width"]), t,
+                    float(o.get("height", dflt.get(t, {}).get("height", 2100))),
+                    float(o.get("sill", dflt.get(t, {}).get("sill", 0))),
+                    o.get("hinge"), o.get("swing"), o.get("desc", ""), o.get("src", "plan"), o.get("assumed", []),
+                    bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), o.get("reveal"))
+        if O.leaf not in ("open", "closed", "none"):
+            errors.append(f"проём {oid}: leaf должно быть open / closed / none"); continue
+        if O.slide is not None and (O.slide.get("side") not in ("left", "right") or O.slide.get("to") not in ("start", "end")):
+            errors.append(f"проём {oid}: slide нужно {{side: left|right, to: start|end}}"); continue
+        rv = O.reveal
+        if rv is not None and (rv.get("side") not in ("left", "right") or not isinstance(rv.get("depth"), (int, float))
+                               or not 0 <= rv["depth"] <= W.thickness):
+            errors.append(f"проём {oid}: reveal нужно {{side: left|right, depth: 0…{W.thickness:.0f}}}"); continue
+        O.seg = substring(W.axis, s0, s1)
+        O.cut = O.seg.buffer(W.thickness / 2 + 1, cap_style="flat", join_style="mitre")
+        openings[oid] = O
+    # overlapping openings on the same wall
+    ol = list(openings.values())
+    for i, a in enumerate(ol):
+        for b in ol[i + 1:]:
+            if a.wall == b.wall and a.offset < b.offset + b.width and b.offset < a.offset + a.width:
+                errors.append(f"проёмы {a.id} и {b.id} перекрываются на стене {a.wall}")
+
+    # rooms = free regions enclosed by walls, picked by seed points
+    rooms = {}
+    obstacles = unary_union([w.poly for w in walls.values()])
+    env = obstacles.envelope.buffer(2000)
+    free = env.difference(obstacles)
+    regions = list(free.geoms) if isinstance(free, MultiPolygon) else [free]
+    owner = {}
+    for r in shell.get("rooms", []):
+        R = Room(r["id"], r.get("name", r["id"]), tuple(r["seed"]), bool(r.get("outdoor", False)))
+        hit = [i for i, g in enumerate(regions) if g.contains(Point(R.seed))]
+        if not hit:
+            errors.append(f"помещение {R.id}: seed {R.seed} попадает в стену или вне квартиры"); continue
+        i = hit[0]
+        if regions[i].intersects(env.exterior.buffer(1)):
+            errors.append(f"помещение {R.id}: не замкнуто стенами (область уходит наружу)"); continue
+        if i in owner:
+            errors.append(f"помещения {owner[i]} и {R.id} оказались одной областью — между ними нет стены"); continue
+        owner[i] = R.id
+        R.poly = regions[i].simplify(0.5)
+        lp = polylabel(R.poly, tolerance=10)
+        R.label_pt = (lp.x, lp.y)
+        rooms[R.id] = R
+
+    for b in bi.get("builtin", []) or []:
+        bid = b.get("id")
+        r = b.get("rect")
+        if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
+            errors.append(f"встроенное {bid}: rect должен быть [x0, y0, x1, y1] с x1 > x0, y1 > y0"); continue
+        if b.get("front") not in ("north", "south", "east", "west"):
+            errors.append(f"встроенное {bid}: front = north | south | east | west"); continue
+        if b.get("room") and b["room"] in rooms:
+            if not rooms[b["room"]].poly.buffer(5).contains(box(*r)):
+                errors.append(f"встроенное {bid}: не помещается в помещение {b['room']} (залезает в стену?)")
+        hit = box(*r).intersection(unary_union([w.poly for w in walls.values()])).area
+        if hit > 100:
+            errors.append(f"встроенное {bid}: пересекается со стеной на {hit / 1e6:.3f} м²")
+
+    sk = bi.get("skirting")
+    if sk is not None:
+        if not all(isinstance(sk.get(k), (int, float)) and sk[k] > 0 for k in ("height", "thickness")):
+            errors.append("плинтус: нужны height и thickness > 0 (мм)")
+        for rid in sk.get("exclude_rooms", []) or []:
+            if rid not in rooms: errors.append(f"плинтус: exclude_rooms — нет помещения {rid}")
+
+    wall_union = unary_union([w.poly for w in walls.values()])
+    for f in (fu.get("furniture", []) or []) + (ap.get("appliances", []) or []):
+        fid = f.get("id")
+        for part in f.get("parts", []):
+            r = part.get("rect")
+            if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
+                errors.append(f"мебель {fid}/{part.get('name')}: rect должен быть [x0, y0, x1, y1]"); continue
+            if part.get("cylinder") not in (None, "x", "y", "z"):
+                errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
+            if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(box(*r)):
+                errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
+            if box(*r).intersection(wall_union).area > 100:
+                errors.append(f"мебель {fid}/{part.get('name')}: пересекается со стеной")
+
+    if errors:
+        raise ModelError("Ошибки в данных модели:\n  - " + "\n  - ".join(errors))
+
+    return Model(proj, walls, openings, rooms, shell.get("blocks", []), fin,
+                 bi.get("builtin", []), fu.get("furniture", []), ap.get("appliances", []) or [],
+                 {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5, "appliances": p6},
+                 bi.get("skirting"))
+
+
+def walls_by_type(m: Model, cut=True):
+    """Union per type with priority ext > party > int; railing separate. Optionally cut openings (plan view)."""
+    u = {t: unary_union([w.poly for w in m.walls.values() if w.type == t]) for t in WALL_TYPES}
+    res = {"ext": u["ext"]}
+    res["party"] = u["party"].difference(res["ext"])
+    res["int"] = u["int"].difference(res["ext"]).difference(res["party"])
+    res["railing"] = u["railing"].difference(res["ext"]).difference(res["party"]).difference(res["int"])
+    if cut and m.openings:
+        cuts = unary_union([o.cut for o in m.openings.values()])
+        res = {k: v.difference(cuts).buffer(0) for k, v in res.items()}
+    return res
+
+
+def wall_frame_at(w: Wall, s: float):
+    """Point on wall axis at distance s, unit direction d, left normal n."""
+    L = w.axis.length
+    a, b = (s, min(s + 1, L)) if s + 1 <= L else (max(s - 1, 0), s)
+    p, q = w.axis.interpolate(a), w.axis.interpolate(b)
+    dx, dy = q.x - p.x, q.y - p.y; k = math.hypot(dx, dy) or 1
+    d = (dx / k, dy / k); n = (-d[1], d[0])
+    pt = w.axis.interpolate(s)
+    return (pt.x, pt.y), d, n

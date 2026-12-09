@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Квартира 205 — 3D</title>
+<style>
+  :root { --bg: #e9ecf1; --panel: rgba(255,255,255,.94); --text: #1f2328; --muted: #6a737d; --accent: #2f6feb; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+               font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  canvas { display: block; }
+  #ui { position: absolute; top: 12px; left: 12px; width: 250px; max-height: calc(100% - 24px); overflow: auto;
+        background: var(--panel); border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.12); padding: 12px 14px; }
+  #ui h1 { font-size: 15px; margin: 0 0 8px; }
+  #ui h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 12px 0 6px; }
+  .modes { display: flex; gap: 6px; }
+  .modes button, .rooms button { flex: 1; border: 1px solid #d0d7de; background: #fff; border-radius: 8px;
+        padding: 6px 8px; cursor: pointer; font: inherit; color: inherit; }
+  .modes button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+  label { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
+  .rooms { display: flex; flex-direction: column; gap: 4px; }
+  .rooms button { text-align: left; display: flex; justify-content: space-between; }
+  .rooms button span:last-child { color: var(--muted); }
+  #total { color: var(--muted); font-size: 12px; margin-top: 6px; }
+  #hint { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); background: rgba(31,35,40,.82);
+          color: #fff; padding: 8px 14px; border-radius: 8px; font-size: 13px; pointer-events: none; white-space: nowrap; }
+  #cross { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%;
+           background: rgba(255,255,255,.9); box-shadow: 0 0 0 1px rgba(0,0,0,.4); display: none; pointer-events: none; }
+  #toggle { display: none; }
+  @media (max-width: 640px) {
+    #ui { width: auto; right: 12px; max-height: 45%; }
+    #toggle { display: block; position: absolute; top: 12px; right: 12px; }
+    #ui.hidden { display: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="ui">
+  <h1>Квартира 205</h1>
+  <div class="modes">
+    <button id="m-orbit" class="on">Обзор</button>
+    <button id="m-top">Сверху</button>
+    <button id="m-walk">Ходить</button>
+  </div>
+  <h2>Свет</h2>
+  <div class="modes" id="light">
+    <button id="l-lamps" class="on">Как сейчас</button>
+    <button id="l-windows">Только из окон</button>
+  </div>
+  <label style="margin-top:8px">Яркость <input type="range" id="exposure" min="0.4" max="1.6" step="0.05" value="0.85" style="flex:1"></label>
+  <h2>Слои</h2>
+  <div id="layers"></div>
+  <h2>Помещения</h2>
+  <div class="rooms" id="rooms"></div>
+  <div id="total"></div>
+</div>
+<button id="toggle">☰</button>
+<div id="cross"></div>
+<div id="hint">Загрузка модели…</div>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>
