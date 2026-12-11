@@ -1,0 +1,547 @@
+"""Load data/model/*.yaml, validate, and compute 2D geometry shared by DXF and 3D exporters.
+
+Coordinates: mm, X right, Y up (as on the sheet), origin grid 1A × A.
+"""
+from __future__ import annotations
+import math, pathlib
+from dataclasses import dataclass, field
+import yaml
+from shapely.geometry import LineString, Point, Polygon, MultiPolygon, box
+from shapely.ops import unary_union, substring, polylabel
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+MODEL_DIR = ROOT / "data/model"
+WALL_TYPES = ("ext", "party", "int", "railing")
+TEMPLATES = ("door", "door_entrance", "door_sliding", "window")
+
+
+class ModelError(Exception):
+    pass
+
+
+@dataclass
+class Wall:
+    id: str; type: str; thickness: float; points: list; align: str; desc: str; src: str
+    axis: LineString = None          # centre line
+    poly: Polygon = None             # full footprint (no cuts)
+
+
+@dataclass
+class Opening:
+    id: str; wall: str; offset: float; width: float; template: str
+    height: float; sill: float; hinge: str | None; swing: str | None
+    desc: str; src: str; assumed: list; glass: bool = False
+    leaf: str = "open"; slide: dict = None
+    leaf_angle: float = 90           # swing leaf opening angle, degrees
+    leaf_stop: dict = None           # {option, when: [choice ids], angle} — glazed leaf opens less in those furniture variants
+    reveal: dict = None              # {side: left|right, depth: mm} — frame set back from that wall face
+    windowsill: dict = None          # {protrude, ears, thickness: mm} — board under a recessed window (reveal side)
+    sash: dict = None                # {panels: 2, open: 0…1} — sliding window sashes on two tracks
+    handle: dict = None              # {type: lever|pull, height, length: mm} — black door hardware + keyhole rose below
+    transoms: int = 0                # glazed swing leaf: horizontal sash bars splitting the glass into equal panes
+    cut: Polygon = None              # footprint through the whole wall thickness
+    seg: LineString = None           # opening segment on the wall axis
+
+
+@dataclass
+class Room:
+    id: str; name: str; seed: tuple; outdoor: bool
+    floor: float = 0                 # floor level relative to the apartment floor, mm
+    roof: bool = False               # outdoor room covered by a roof slab (outline along the railing glass)
+    poly: Polygon = None
+    label_pt: tuple = None
+
+
+@dataclass
+class Model:
+    project: dict; walls: dict; openings: dict; rooms: dict; blocks: list
+    finish: dict; builtin: list; furniture: list
+    appliances: list = field(default_factory=list)
+    layer_files: dict = field(default_factory=dict)
+    skirting: dict = None            # 30_builtin.yaml → skirting: {height, thickness, exclude_rooms}
+
+
+def _load(name):
+    p = MODEL_DIR / name
+    return yaml.safe_load(p.read_text()) or {}, p
+
+
+def wall_polygon(points, thickness, align="center"):
+    line = LineString(points)
+    half = thickness / 2
+    if align in ("left", "right"):
+        line = line.offset_curve(half if align == "left" else -half, join_style="mitre")
+    poly = line.buffer(half, cap_style="flat", join_style="mitre", mitre_limit=10)
+    return line, poly
+
+
+def load_model() -> Model:
+    proj, p0 = _load("00_project.yaml")
+    shell, p1 = _load("10_shell.yaml")
+    ops, p2 = _load("20_openings.yaml")
+    bi, p3 = _load("30_builtin.yaml")
+    fu, p4 = _load("40_furniture.yaml")
+    fin, p5 = _load("50_finish.yaml")
+    ap, p6 = _load("45_appliances.yaml") if (MODEL_DIR / "45_appliances.yaml").exists() else ({}, None)
+    errors = []
+    for f in fu.get("furniture", []) or []:
+        if "slats" in f:
+            expand_slats(f, errors)
+        if "seats" in f:
+            expand_seats(f, errors)
+
+    walls = {}
+    for w in shell.get("walls", []):
+        wid = w.get("id")
+        if wid in walls: errors.append(f"стена {wid}: повторяющийся id")
+        if w.get("type") not in WALL_TYPES: errors.append(f"стена {wid}: неизвестный type {w.get('type')}")
+        if len(w.get("points", [])) < 2: errors.append(f"стена {wid}: нужно минимум 2 точки")
+        if not w.get("thickness", 0) > 0: errors.append(f"стена {wid}: thickness должна быть > 0")
+        if errors: continue
+        W = Wall(wid, w["type"], float(w["thickness"]), w["points"], w.get("align", "center"),
+                 w.get("desc", ""), w.get("src", "plan"))
+        W.axis, W.poly = wall_polygon(W.points, W.thickness, W.align)
+        walls[wid] = W
+
+    dflt = proj.get("opening_defaults", {})
+    openings = {}
+    for o in ops.get("openings", []):
+        oid = o.get("id")
+        if oid in openings: errors.append(f"проём {oid}: повторяющийся id"); continue
+        if o.get("wall") not in walls: errors.append(f"проём {oid}: нет стены {o.get('wall')}"); continue
+        t = o.get("template")
+        if t not in TEMPLATES: errors.append(f"проём {oid}: неизвестный template {t}"); continue
+        W = walls[o["wall"]]
+        s0, s1 = float(o["offset"]), float(o["offset"]) + float(o["width"])
+        if s0 < 0 or s1 > W.axis.length + 1e-6:
+            errors.append(f"проём {oid}: выходит за стену {W.id} (offset {s0:.0f}…{s1:.0f}, длина стены {W.axis.length:.0f})"); continue
+        if t in ("door", "door_entrance") and (o.get("hinge") not in ("start", "end") or o.get("swing") not in ("left", "right")):
+            errors.append(f"проём {oid}: у распашной двери нужны hinge (start/end) и swing (left/right)"); continue
+        O = Opening(oid, W.id, s0, float(o["width"]), t,
+                    float(o.get("height", dflt.get(t, {}).get("height", 2100))),
+                    float(o.get("sill", dflt.get(t, {}).get("sill", 0))),
+                    o.get("hinge"), o.get("swing"), o.get("desc", ""), o.get("src", "plan"), o.get("assumed", []),
+                    bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), reveal=o.get("reveal"),
+                    leaf_angle=float(o.get("leaf_angle", 90)), leaf_stop=o.get("leaf_stop"), windowsill=o.get("windowsill"),
+                    sash=o.get("sash"), handle=o.get("handle"), transoms=o.get("transoms", 0))
+        if O.leaf not in ("open", "closed", "none"):
+            errors.append(f"проём {oid}: leaf должно быть open / closed / none"); continue
+        if not 0 < O.leaf_angle <= 180:
+            errors.append(f"проём {oid}: leaf_angle должен быть 0…180 (градусы)"); continue
+        ls = O.leaf_stop
+        if ls is not None and not (t in ("door", "door_entrance") and O.glass and O.leaf != "none" and isinstance(ls, dict)
+                                   and isinstance(ls.get("option"), str) and isinstance(ls.get("when"), list) and ls["when"]
+                                   and isinstance(ls.get("angle"), (int, float)) and 0 < ls["angle"] < O.leaf_angle):
+            errors.append(f"проём {oid}: leaf_stop = {{option: id, when: [id вариантов], angle: 0…leaf_angle}} — "
+                          f"только у стеклянной распашной двери с полотном"); continue
+        if not (isinstance(O.transoms, int) and not isinstance(O.transoms, bool) and 0 <= O.transoms <= 5):
+            errors.append(f"проём {oid}: transoms — целое 0…5"); continue
+        if O.transoms and not (t in ("door", "door_entrance") and O.glass and O.leaf != "none"):
+            errors.append(f"проём {oid}: transoms только у стеклянной распашной двери с полотном"); continue
+        if O.slide is not None and (O.slide.get("side") not in ("left", "right") or O.slide.get("to") not in ("start", "end")):
+            errors.append(f"проём {oid}: slide нужно {{side: left|right, to: start|end}}"); continue
+        rv = O.reveal
+        if rv is not None and (rv.get("side") not in ("left", "right") or not isinstance(rv.get("depth"), (int, float))
+                               or not 0 <= rv["depth"] <= W.thickness):
+            errors.append(f"проём {oid}: reveal нужно {{side: left|right, depth: 0…{W.thickness:.0f}}}"); continue
+        ws = O.windowsill
+        if ws is not None:
+            if rv is None or O.sill <= 0:
+                errors.append(f"проём {oid}: windowsill нужен reveal (с какой стороны подоконник) и sill > 0"); continue
+            ws = {"protrude": 20, "ears": 50, "thickness": 20, **ws}
+            if not all(isinstance(ws[k], (int, float)) and ws[k] >= 0 for k in ("protrude", "ears", "thickness")) \
+                    or ws["thickness"] >= O.sill:
+                errors.append(f"проём {oid}: windowsill нужно {{protrude, ears, thickness: мм ≥ 0}}, thickness < sill"); continue
+            O.windowsill = {k: float(ws[k]) for k in ("protrude", "ears", "thickness")}
+        sh = O.sash
+        if sh is not None:
+            sh = {"panels": 2, "open": 0, **sh}
+            if not (t == "window" or t == "door_sliding" and O.glass) or sh["panels"] != 2 \
+                    or not isinstance(sh["open"], (int, float)) or not 0 <= sh["open"] <= 1:
+                errors.append(f"проём {oid}: sash только у окон и стеклянных door_sliding: {{panels: 2, open: 0…1}}"); continue
+            O.sash = {"panels": 2, "open": float(sh["open"])}
+        hd = O.handle
+        if hd is not None:
+            hd = {"type": hd} if isinstance(hd, str) else dict(hd)
+            hd = {"height": 1000, "length": 250, **hd}
+            ok = (hd["type"] == "lever" and t in ("door", "door_entrance") and O.leaf != "none") \
+                or (hd["type"] == "pull" and t == "door_sliding" and O.slide is not None and not O.glass)
+            if not ok or not 300 <= float(hd["height"]) <= O.height - 300 or not 80 <= float(hd["length"]) <= 1000:
+                errors.append(f"проём {oid}: handle — lever (распашная дверь с полотном) или pull (купе): "
+                              f"{{type, height: 300…высота−300, length: 80…1000}}"); continue
+            O.handle = {"type": hd["type"], "height": float(hd["height"]), "length": float(hd["length"])}
+        O.seg = substring(W.axis, s0, s1)
+        O.cut = O.seg.buffer(W.thickness / 2 + 1, cap_style="flat", join_style="mitre")
+        openings[oid] = O
+    # overlapping openings on the same wall
+    ol = list(openings.values())
+    for i, a in enumerate(ol):
+        for b in ol[i + 1:]:
+            if a.wall == b.wall and a.offset < b.offset + b.width and b.offset < a.offset + a.width:
+                errors.append(f"проёмы {a.id} и {b.id} перекрываются на стене {a.wall}")
+
+    # rooms = free regions enclosed by walls, picked by seed points
+    rooms = {}
+    obstacles = unary_union([w.poly for w in walls.values()])
+    env = obstacles.envelope.buffer(2000)
+    free = env.difference(obstacles)
+    regions = list(free.geoms) if isinstance(free, MultiPolygon) else [free]
+    owner = {}
+    for r in shell.get("rooms", []):
+        R = Room(r["id"], r.get("name", r["id"]), tuple(r["seed"]), bool(r.get("outdoor", False)))
+        if not isinstance(r.get("floor", 0), (int, float)):
+            errors.append(f"помещение {R.id}: floor должен быть числом (мм)"); continue
+        R.floor = float(r.get("floor", 0))
+        R.roof = bool(r.get("roof", False))
+        hit = [i for i, g in enumerate(regions) if g.contains(Point(R.seed))]
+        if not hit:
+            errors.append(f"помещение {R.id}: seed {R.seed} попадает в стену или вне квартиры"); continue
+        i = hit[0]
+        if regions[i].intersects(env.exterior.buffer(1)):
+            errors.append(f"помещение {R.id}: не замкнуто стенами (область уходит наружу)"); continue
+        if i in owner:
+            errors.append(f"помещения {owner[i]} и {R.id} оказались одной областью — между ними нет стены"); continue
+        owner[i] = R.id
+        R.poly = regions[i].simplify(0.5)
+        lp = polylabel(R.poly, tolerance=10)
+        R.label_pt = (lp.x, lp.y)
+        rooms[R.id] = R
+
+    for b in bi.get("builtin", []) or []:
+        bid = b.get("id")
+        r = b.get("rect")
+        if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
+            errors.append(f"встроенное {bid}: rect должен быть [x0, y0, x1, y1] с x1 > x0, y1 > y0"); continue
+        if b.get("front") not in ("north", "south", "east", "west"):
+            errors.append(f"встроенное {bid}: front = north | south | east | west"); continue
+        hs = b.get("handles")
+        if hs is not None and (not isinstance(hs, list) or len(hs) != int(b.get("doors", 2))
+                               or any(h not in ("left", "right") for h in hs)):
+            errors.append(f"встроенное {bid}: handles — список left | right, по одному на каждую из doors створок")
+        gg = b.get("grip_gap")
+        if gg is not None and not (isinstance(gg, (int, float)) and 0 <= gg < 200):
+            errors.append(f"встроенное {bid}: grip_gap — высота щели над фасадами, мм (0…200)")
+        hg = b.get("hinges")
+        if hg is not None and (not isinstance(hg, list) or len(hg) != int(b.get("doors", 2))
+                               or any(h not in ("left", "right", "none") for h in hg)):
+            errors.append(f"встроенное {bid}: hinges — список left | right | none, по одному на каждую из doors створок")
+        sh = b.get("shelves")
+        if sh is not None and not (isinstance(sh, int) and 0 <= sh <= 10):
+            errors.append(f"встроенное {bid}: shelves — число полок в полом корпусе (0…10)")
+        fd = b.get("front_drop")
+        if fd is not None and not (isinstance(fd, (int, float)) and 0 <= fd < 100):
+            errors.append(f"встроенное {bid}: front_drop — на сколько фасады ниже дна корпуса, мм (0…100)")
+        pr = b.get("plinth_recess")
+        if pr is not None and not (isinstance(pr, (int, float)) and 18 <= pr < 200):
+            errors.append(f"встроенное {bid}: plinth_recess — от лица фасадов до цоколя, мм (18…200)")
+        if b.get("room") and b["room"] in rooms:
+            if not rooms[b["room"]].poly.buffer(5).contains(box(*r)):
+                errors.append(f"встроенное {bid}: не помещается в помещение {b['room']} (залезает в стену?)")
+        hit = box(*r).intersection(unary_union([w.poly for w in walls.values()])).area
+        if hit > 100:
+            errors.append(f"встроенное {bid}: пересекается со стеной на {hit / 1e6:.3f} м²")
+
+    sk = bi.get("skirting")
+    if sk is not None:
+        if not all(isinstance(sk.get(k), (int, float)) and sk[k] > 0 for k in ("height", "thickness")):
+            errors.append("плинтус: нужны height и thickness > 0 (мм)")
+        for rid in sk.get("exclude_rooms", []) or []:
+            if rid not in rooms: errors.append(f"плинтус: exclude_rooms — нет помещения {rid}")
+
+    wall_union = unary_union([w.poly for w in walls.values()])
+    seen_opts = {}   # общий переключатель у нескольких предметов (диван + перегородка) — описание должно совпадать
+    for f in (fu.get("furniture", []) or []) + (ap.get("appliances", []) or []):
+        fid = f.get("id")
+        if f.get("collide", True) not in (True, False):
+            errors.append(f"мебель {fid}: collide должен быть true|false")
+        fw = f.get("follow")
+        if fw is not None:
+            ids = {g.get("id") for g in (fu.get("furniture", []) or [])}
+            if f not in (fu.get("furniture", []) or []) or not (isinstance(fw, list) and fw and all(x in ids and x != fid for x in fw)):
+                errors.append(f"мебель {fid}: follow — список id других предметов мебели")
+        opt = f.get("option")
+        if isinstance(opt, dict) and opt.get("id"):
+            first = seen_opts.setdefault(opt["id"], (fid, opt))
+            if first[1] != opt:
+                errors.append(f"мебель {fid}: option {opt['id']} не совпадает с тем же option у {first[0]} (используйте якорь YAML)")
+        choice_ids = [c.get("id") for c in opt["choices"] if isinstance(c, dict)] \
+            if isinstance(opt, dict) and isinstance(opt.get("choices"), list) else None
+        if opt is not None and choice_ids is not None:
+            if not (opt.get("id") and len(choice_ids) >= 2 and all(choice_ids) and len(set(choice_ids)) == len(choice_ids)
+                    and opt.get("default") in choice_ids):
+                errors.append(f"мебель {fid}: option с choices должен быть {{id, label, choices: [{{id, label}}, …] (≥2, id разные), "
+                              f"default: id одного из choices}}")
+        elif opt is not None and not (isinstance(opt, dict) and opt.get("id") and isinstance(opt.get("default", False), bool)):
+            errors.append(f"мебель {fid}: option должен быть {{id, label, default: true|false}} или с choices")
+        if isinstance(opt, dict) and not isinstance(opt.get("click", True), bool):
+            errors.append(f"мебель {fid}: option.click должен быть true|false")
+        leaves = {}                                  # дверца → её положения: нужны оба (closed и open)
+        for part in f.get("parts", []):
+            if isinstance(part.get("door"), str):
+                leaves.setdefault(part["door"], set()).add(part.get("state"))
+        for k, sts in leaves.items():
+            if not {"closed", "open"} <= sts:
+                errors.append(f"мебель {fid}: у дверцы door: {k} нужны детали и state: closed, и state: open")
+        for part in f.get("parts", []):
+            if "when" in part:
+                w = part["when"]
+                if opt is None:
+                    errors.append(f"мебель {fid}/{part.get('name')}: when — только у предмета с option")
+                elif choice_ids is not None:
+                    ws = w if isinstance(w, list) else [w]
+                    if not ws or any(x not in choice_ids for x in ws):
+                        errors.append(f"мебель {fid}/{part.get('name')}: when — id варианта или список id из {choice_ids}")
+                elif not isinstance(w, bool):
+                    errors.append(f"мебель {fid}/{part.get('name')}: when должен быть true|false")
+            if "click" in part and choice_ids is None:   # галочка: click: true — клик по детали переключает её (выключатель)
+                if not (isinstance(opt, dict) and part["click"] is True):
+                    errors.append(f"мебель {fid}/{part.get('name')}: click: true — только у предмета с option-галочкой")
+            elif "click" in part:            # клик в просмотрщике: {текущий вариант: следующий} (выбор choices)
+                c = part["click"]
+                if not (isinstance(c, dict) and c and all(
+                        k in choice_ids and v in choice_ids and k in (part_when(part) or []) for k, v in c.items())):
+                    errors.append(f"мебель {fid}/{part.get('name')}: click = {{вариант из when: вариант из {choice_ids}}}")
+            if ("door" in part) != ("state" in part) or ("door" in part and not (
+                    isinstance(part["door"], str) and part["door"] and part["state"] in ("closed", "open"))):
+                errors.append(f"мебель {fid}/{part.get('name')}: door: <ключ> и state: closed | open — только вместе")
+            expand_path(part, errors, f"мебель {fid}/{part.get('name')}")
+            r = part.get("rect")
+            if not (isinstance(r, list) and len(r) == 4 and r[2] > r[0] and r[3] > r[1]):
+                errors.append(f"мебель {fid}/{part.get('name')}: rect должен быть [x0, y0, x1, y1]"); continue
+            dr = part.get("drape")
+            if dr is not None and not (isinstance(dr, dict) and all(isinstance(dr.get(k), (int, float)) and dr[k] > 0
+                                                                   for k in ("pitch", "thickness"))
+                                       and dr["thickness"] < (part["path"]["width"] if "outline" in part
+                                                              else min(r[2] - r[0], r[3] - r[1]))):
+                errors.append(f"мебель {fid}/{part.get('name')}: drape = {{pitch > 0, thickness > 0 и меньше толщины rect / path.width}}")
+            if part.get("cylinder") not in (None, "x", "y", "z"):
+                errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
+            if part.get("light") not in (None, "down", "up"):   # светящаяся деталь: куда светит в просмотрщике
+                errors.append(f"мебель {fid}/{part.get('name')}: light должен быть down или up")
+            if part.get("grain") not in (None, "x", "y", "z"):     # направление волокон дерева на детали (только 3D)
+                errors.append(f"мебель {fid}/{part.get('name')}: grain должен быть x, y или z")
+            pf = part.get("profile")             # контур сбоку [[y, z], …], вытянутый по x на rect (только 3D)
+            if pf is not None and not (isinstance(pf, list) and len(pf) >= 3
+                                       and all(isinstance(q, list) and len(q) == 2
+                                               and all(isinstance(c, (int, float)) for c in q) for q in pf)
+                                       and all(r[1] - 0.5 <= q[0] <= r[3] + 0.5 and part["z0"] - 0.5 <= q[1] <= part["z1"] + 0.5
+                                               for q in pf)):
+                errors.append(f"мебель {fid}/{part.get('name')}: profile = [[y, z], …] (≥ 3 точек, внутри rect по y и z0…z1)")
+            ch = part.get("chamfer")             # срез угла треугольником через всю толщину (только 3D)
+            if ch is not None:
+                lat = [k for k in ("x", "y") if k in (ch or {})] if isinstance(ch, dict) else []
+                thin = "y" if (r[3] - r[1]) < (r[2] - r[0]) else "x"
+                ok = (len(lat) == 1 and lat[0] != thin and ch[lat[0]] in ("min", "max") and ch.get("z") in ("min", "max")
+                      and isinstance(ch.get("size"), (int, float)) and ch["size"] > 0
+                      and ch["size"] < min(part["z1"] - part["z0"], (r[2] - r[0]) if lat[0] == "x" else (r[3] - r[1])))
+                if not ok:
+                    errors.append(f"мебель {fid}/{part.get('name')}: chamfer = {{x|y: min|max (вдоль ширины детали), z: min|max, size > 0}}")
+            if part.get("stadium") and not part.get("cylinder"):
+                errors.append(f"мебель {fid}/{part.get('name')}: stadium — только вместе с cylinder")
+            lv = part.get("louver")              # дверца-жалюзи: рамка + наклонные ламели (только 3D)
+            if lv is not None and not (isinstance(lv, dict) and lv.get("face") in ("e", "w", "n", "s")
+                                       and all(isinstance(lv.get(k), (int, float)) and lv[k] > 0
+                                               for k in ("stile", "rail", "pitch", "blade", "angle"))
+                                       and lv["angle"] < 90):
+                errors.append(f"мебель {fid}/{part.get('name')}: louver = {{face: e|w|n|s, stile, rail, pitch, blade > 0, angle 0…90}}")
+            tl = part.get("tilt")                # наклон детали (только 3D): верх уходит в сторону to на angle°
+            if tl is not None and not (isinstance(tl, dict) and tl.get("to") in DIRS
+                                       and isinstance(tl.get("angle"), (int, float)) and 0 < tl["angle"] < 45
+                                       and isinstance(tl.get("z", 0), (int, float))
+                                       and isinstance(tl.get("at", 0), (int, float))):
+                errors.append(f"мебель {fid}/{part.get('name')}: tilt = {{to: n|s|e|w, angle: 0…45, z?: высота оси, at?: ось на плане}}")
+            shape = Polygon(part["outline"]) if "outline" in part else box(*r)
+            if f.get("room") in rooms and not rooms[f["room"]].poly.buffer(5).contains(shape):
+                errors.append(f"мебель {fid}/{part.get('name')}: выходит за помещение {f['room']}")
+            if shape.intersection(wall_union).area > 100:
+                errors.append(f"мебель {fid}/{part.get('name')}: пересекается со стеной")
+
+    for O in openings.values():                      # leaf_stop ссылается на переключатель-выбор мебели (40/45)
+        ls = O.leaf_stop
+        if ls is None: continue
+        opt = seen_opts.get(ls["option"], (None, {}))[1]
+        ids = [c.get("id") for c in opt.get("choices", []) if isinstance(c, dict)]
+        if not ids or any(x not in ids for x in ls["when"]) or set(ids) <= set(ls["when"]):
+            errors.append(f"проём {O.id}: leaf_stop.option — переключатель-выбор мебели, when — часть его вариантов"
+                          f"{' ' + str(ids) if ids else ''}")
+
+    if errors:
+        raise ModelError("Ошибки в данных модели:\n  - " + "\n  - ".join(errors))
+
+    return Model(proj, walls, openings, rooms, shell.get("blocks", []), fin,
+                 bi.get("builtin", []), fu.get("furniture", []), ap.get("appliances", []) or [],
+                 {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5, "appliances": p6},
+                 bi.get("skirting"))
+
+
+def slat_rects(x: float, y: float, cover: float, size: float) -> list:
+    """Ламели линии перегородки: квадрат size × size, зазор = size; от y сначала зазор, потом ламели по +y,
+    пока последняя не закроет cover. Та же формула — в просмотрщике (scripts/web/viewer.js: slatRects)."""
+    rects, i = [], 0
+    while True:
+        y0 = y + size + 2 * size * i
+        rects.append([x, y0, x + size, y0 + size])
+        if y0 + size >= y + cover:
+            return rects
+        i += 1
+
+
+def expand_slats(f: dict, errors: list) -> None:
+    """Параметрическая перегородка (поле slats предмета) → детали-ламели при толщине slats.size.
+    В каждой детали — slat: параметры её линии (для пересчёта толщины в просмотрщике)."""
+    sl, fid = f["slats"], f.get("id")
+    keys = ("size", "min", "max", "step", "z0", "z1")
+    if not (isinstance(sl, dict) and all(isinstance(sl.get(k), (int, float)) for k in keys)
+            and 0 < sl["min"] <= sl["size"] <= sl["max"] and sl["step"] > 0 and sl["z1"] > sl["z0"]
+            and sl.get("material") and isinstance(sl.get("lines"), list) and sl["lines"]):
+        errors.append(f"мебель {fid}: slats = {{size, min ≤ size ≤ max, step > 0, z0 < z1, material, lines: [...]}}")
+        return
+    parts = list(f.get("parts", []) or [])
+    for k, ln in enumerate(sl["lines"]):
+        if not (isinstance(ln, dict) and all(isinstance(ln.get(c), (int, float)) for c in ("x", "y", "cover"))
+                and ln["cover"] > 0):
+            errors.append(f"мебель {fid}: slats.lines[{k}] = {{x, y, cover > 0, when?}}"); continue
+        meta = {"line": k, "x": ln["x"], "y": ln["y"], "cover": ln["cover"],
+                **{c: sl[c] for c in keys}}
+        for i, r in enumerate(slat_rects(ln["x"], ln["y"], ln["cover"], sl["size"])):
+            part = {"name": f"Ламель_{ln.get('when', k)}_{i + 1:02d}", "rect": r, "z0": sl["z0"], "z1": sl["z1"],
+                    "material": sl["material"], "slat": meta}
+            if "when" in ln:
+                part["when"] = ln["when"]
+            parts.append(part)
+    f["parts"] = parts
+
+
+DIRS = {"n": (0, 1), "s": (0, -1), "e": (1, 0), "w": (-1, 0)}   # стороны света → единичный вектор на плане
+
+SEAT_FACES = {   # куда смотрит сидящий → (lx, ly) шаблона в смещение от точки at (шаблон смотрит на −y)
+    "s": lambda lx, ly: (lx, ly), "n": lambda lx, ly: (-lx, -ly),
+    "w": lambda lx, ly: (ly, -lx), "e": lambda lx, ly: (-ly, lx)}
+
+
+def expand_seats(f: dict, errors: list) -> None:
+    """Одинаковые предметы в нескольких местах (стулья): поле seats предмета → детали.
+    seats.template — детали в своих координатах: x поперёк (−w/2…w/2), y от переднего края (0) назад, лицом к −y;
+    seats.places — [{at: [x, y] — середина переднего края, face: n|s|e|w — куда смотрит сидящий, when?}]."""
+    st, fid = f["seats"], f.get("id")
+    tpl, places = (st or {}).get("template"), (st or {}).get("places")
+    if not (isinstance(tpl, list) and tpl and isinstance(places, list) and places):
+        errors.append(f"мебель {fid}: seats = {{template: [детали], places: [{{at: [x, y], face, when?}}]}}"); return
+    parts = list(f.get("parts", []) or [])
+    for k, pl in enumerate(places, 1):
+        at, face = (pl or {}).get("at"), (pl or {}).get("face")
+        if not (isinstance(at, list) and len(at) == 2 and face in SEAT_FACES):
+            errors.append(f"мебель {fid}: seats.places[{k - 1}] = {{at: [x, y], face: n|s|e|w, when?}}"); continue
+        rot = SEAT_FACES[face]
+        for t in tpl:
+            r = t.get("rect")
+            if not (isinstance(r, list) and len(r) == 4):
+                errors.append(f"мебель {fid}: seats.template/{t.get('name')}: rect = [x0, y0, x1, y1]"); continue
+            a, b = rot(r[0], r[1]), rot(r[2], r[3])
+            part = {**t, "name": f"{pl.get('name', f'Стул{k}')}_{t.get('name', '')}",
+                    "rect": [at[0] + min(a[0], b[0]), at[1] + min(a[1], b[1]),
+                             at[0] + max(a[0], b[0]), at[1] + max(a[1], b[1])]}
+            if t.get("profile") is not None:
+                errors.append(f"мебель {fid}: seats.template/{t.get('name')}: profile в seats не поддерживается")
+            if isinstance(t.get("tilt"), dict) and "at" in t["tilt"]:
+                errors.append(f"мебель {fid}: seats.template/{t.get('name')}: tilt.at в seats не поддерживается")
+            if isinstance(t.get("tilt"), dict) and t["tilt"].get("to") in DIRS:   # наклон поворачивается вместе с предметом
+                d = rot(*DIRS[t["tilt"]["to"]])
+                part["tilt"] = {**t["tilt"], "to": next(k for k, v in DIRS.items() if v == d)}
+            if t.get("grain") in ("x", "y") and rot(1, 0)[0] == 0:          # поворот на 90°: волокна x ↔ y
+                part["grain"] = "y" if t["grain"] == "x" else "x"
+            if "when" in pl:
+                part["when"] = pl["when"]
+            parts.append(part)
+    f["parts"] = parts
+
+
+def fillet_path(points: list, r: float, seg: int = 8) -> list:
+    """Polyline with every inner corner rounded by an arc of radius r (seg segments per arc); r = 0 → as is."""
+    if r <= 0 or len(points) < 3:
+        return [list(map(float, p)) for p in points]
+    out = [list(map(float, points[0]))]
+    for A, P, B in zip(points, points[1:], points[2:]):
+        u = (A[0] - P[0], A[1] - P[1]); v = (B[0] - P[0], B[1] - P[1])
+        lu, lv = math.hypot(*u), math.hypot(*v)
+        u = (u[0] / lu, u[1] / lu); v = (v[0] / lv, v[1] / lv)
+        th = math.acos(max(-1.0, min(1.0, u[0] * v[0] + u[1] * v[1])))     # angle between the two legs
+        if th > math.pi - 1e-6:                                            # straight → no arc
+            out.append([float(P[0]), float(P[1])]); continue
+        t = r / math.tan(th / 2)                                           # P → tangent points
+        if t > min(lu, lv) + 1e-6:                                         # (два скругления на одном отрезке не проверяются)
+            raise ValueError(f"скругление {r} не помещается у точки {P}")
+        bis = (u[0] + v[0], u[1] + v[1]); lb = math.hypot(*bis); bis = (bis[0] / lb, bis[1] / lb)
+        d = r / math.sin(th / 2)
+        C = (P[0] + bis[0] * d, P[1] + bis[1] * d)
+        T1 = (P[0] + u[0] * t, P[1] + u[1] * t); T2 = (P[0] + v[0] * t, P[1] + v[1] * t)
+        a1 = math.atan2(T1[1] - C[1], T1[0] - C[0]); a2 = math.atan2(T2[1] - C[1], T2[0] - C[0])
+        da = (a2 - a1 + math.pi) % (2 * math.pi) - math.pi                 # short way round
+        out += [[C[0] + r * math.cos(a1 + da * i / seg), C[1] + r * math.sin(a1 + da * i / seg)] for i in range(seg + 1)]
+    out.append(list(map(float, points[-1])))
+    return [[round(x, 2), round(y, 2)] for x, y in out]
+
+
+def expand_path(part: dict, errors: list, where: str) -> None:
+    """Part laid along a line: path {points: [[x, y], …], fillet: r (0), width: мм поперёк линии}.
+    Adds path_pts (corners rounded), outline (контур полосы шириной width — для DXF и 3D) and rect = its bounding box."""
+    pa = part.get("path")
+    if pa is None:
+        return
+    pts = pa.get("points") if isinstance(pa, dict) else None
+    if not (isinstance(pts, list) and len(pts) >= 2 and all(isinstance(p, list) and len(p) == 2 for p in pts)
+            and isinstance(pa.get("width"), (int, float)) and pa["width"] > 0
+            and isinstance(pa.get("fillet", 0), (int, float)) and pa.get("fillet", 0) >= 0):
+        errors.append(f"{where}: path = {{points: [[x, y], …] (≥2), width > 0, fillet ≥ 0}}"); return
+    try:
+        pp = fillet_path(pts, pa.get("fillet", 0))
+    except ValueError as e:
+        errors.append(f"{where}: {e}"); return
+    poly = LineString(pp).buffer(pa["width"] / 2, cap_style=2, join_style=2, mitre_limit=3)
+    part["path_pts"] = pp
+    part["outline"] = [[round(x, 2), round(y, 2)] for x, y in list(poly.exterior.coords)[:-1]]
+    part["rect"] = [round(v, 2) for v in poly.bounds]
+
+
+def part_when(part: dict):
+    """`when` of a part as a list of choice ids (choice option) or a bool (checkbox option); None = always shown."""
+    w = part.get("when")
+    return [w] if isinstance(w, str) else w
+
+
+def in_default_variant(item: dict, part: dict) -> bool:
+    """Part shown in the default variant of its item (option.default); parts without `when` are always shown.
+    Checkbox option: when true|false == default. Choice option (choices): default ∈ when (id or list of ids).
+    Door parts (door + state): shown by default only closed."""
+    if part.get("state") == "open":
+        return False
+    if "when" not in part:
+        return True
+    opt = item.get("option") or {}
+    if "choices" in opt:
+        return opt.get("default") in part_when(part)
+    return part["when"] == bool(opt.get("default", False))
+
+
+def walls_by_type(m: Model, cut=True):
+    """Union per type with priority ext > party > int; railing separate. Optionally cut openings (plan view)."""
+    u = {t: unary_union([w.poly for w in m.walls.values() if w.type == t]) for t in WALL_TYPES}
+    res = {"ext": u["ext"]}
+    res["party"] = u["party"].difference(res["ext"])
+    res["int"] = u["int"].difference(res["ext"]).difference(res["party"])
+    res["railing"] = u["railing"].difference(res["ext"]).difference(res["party"]).difference(res["int"])
+    if cut and m.openings:
+        cuts = unary_union([o.cut for o in m.openings.values()])
+        res = {k: v.difference(cuts).buffer(0) for k, v in res.items()}
+    return res
+
+
+def wall_frame_at(w: Wall, s: float):
+    """Point on wall axis at distance s, unit direction d, left normal n."""
+    L = w.axis.length
+    a, b = (s, min(s + 1, L)) if s + 1 <= L else (max(s - 1, 0), s)
+    p, q = w.axis.interpolate(a), w.axis.interpolate(b)
+    dx, dy = q.x - p.x, q.y - p.y; k = math.hypot(dx, dy) or 1
+    d = (dx / k, dy / k); n = (-d[1], d[0])
+    pt = w.axis.interpolate(s)
+    return (pt.x, pt.y), d, n

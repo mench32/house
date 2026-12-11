@@ -1,0 +1,992 @@
+// Квартира 205 — браузерный просмотрщик. Загружает apt205.glb (собирается ./rebuild.sh).
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Reflector } from 'three/addons/objects/Reflector.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+
+const EYE = 1.7;          // высота камеры в режиме «Ходить», м (со слов: на уровне человека 170 см)
+const EYE_LOW = 0.7;      // Shift — присесть: глаза на 0,7 м
+const EYE_HIGH = 2.5;     // Пробел — вытянуться: глаза на 2,5 м
+const EYE_RATE = 4;       // скорость приседания / подъёма, м/с
+const SPEED = 1.8;        // скорость ходьбы, м/с
+const RADIUS = 0.25;      // «толщина» человека для столкновений, м
+
+// Порядок и подписи групп (коллекции Blender)
+const GROUP_ORDER = ['Стены', 'Пол', 'Плинтус', 'Потолок', 'Ограждения', 'Рамы', 'Полотна', 'Стёкла', 'Шкафы', 'Кухня', 'Мебель', 'Техника'];
+
+const hint = document.getElementById('hint');
+// сенсорный экран (телефон / планшет): pointer lock нет → джойстик + взгляд пальцем
+const TOUCH = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches;
+const LOOK_SENS = 0.0045;  // поворот взгляда, рад на пиксель движения пальца
+const cross = document.getElementById('cross');
+
+// ── сцена ───────────────────────────────────────────────
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.NeutralToneMapping;       // Khronos PBR Neutral: цвета материалов как есть (белая краска остаётся белой), мягко гасит только пересветы
+renderer.toneMappingExposure = 1.0;
+renderer.shadowMap.enabled = true;                       // тени используются только в режиме «Только из окон»
+renderer.shadowMap.type = THREE.PCFShadowMap;            // + radius → размытые края теней
+renderer.shadowMap.autoUpdate = false;                   // квартира неподвижна: тени считаются заново только после изменений (sceneChanged)
+document.body.appendChild(renderer.domElement);
+
+// ── рисуем только когда что-то изменилось (меньше нагрев): камера сдвинулась или вызван invalidate / sceneChanged ──
+let needsRender = true, hoverDirty = true;                // hoverDirty — сдвинулись камера / мышь или поменялась сцена: проверить дверь под курсором
+function invalidate() { needsRender = true; }                                    // картинка изменилась, тени — нет (яркость, размер окна)
+function sceneChanged() { syncStripLights(); renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xe9ecf1);
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 300);
+window.apt205 = { camera, scene };                                // для отладки из консоли браузера
+
+const hemi = new THREE.HemisphereLight(0xffffff, 0xf2eee8, 1.3); scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xfff8ee, 0.9); sun.position.set(-8, 14, 10); scene.add(sun);
+const fill = new THREE.DirectionalLight(0xffffff, 0.4); fill.position.set(9, 7, -8); scene.add(fill);
+const indoor = new THREE.Group(); scene.add(indoor);       // мягкий свет в комнатах (для режима «Ходить»)
+const daylight = new THREE.Group(); scene.add(daylight);   // свет из окон (режим «Только из окон»)
+const glassPanes = [];                                     // стёкла окон и балконных дверей
+let lightMode = 'lamps';
+// подсветка кухни (LED1) — см. buildStripLights
+const STRIP_IN = 40;                                       // яркость ленты (RectAreaLight) — подобрано по скриншотам
+const STRIP_W = 0.03;                                      // ширина светящего прямоугольника, м (шире рассеивателя 12 мм — мягче)
+const stripLights = [];                                    // [деталь, свет]
+
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.495;
+const walk = new PointerLockControls(camera, document.body);
+
+const groups = new Map();      // имя группы → [meshes]
+const rooms = [];              // {name, area, outdoor, box}
+const colliders = [];          // стены и ограждения
+const options = new Map();     // варианты: id → {label, value, choices, parts: [mesh]}
+                               //   галочка (choices null): value true|false, деталь видна, если value == userData.when
+                               //   выбор (choices [[id, подпись]…]): value — id, деталь видна, если он в userData.when («a,b»)
+const groupOn = new Map();     // имя группы → включена ли галочка слоя
+const doors = new Map();       // двери и створки: state_key («D2», «WN1:1») → {state: 'open'|'closed', parts: [mesh]}
+const itemOption = new Map();  // id предмета мебели → id его галочки (стол, кушетка): клик по любой детали переключает её
+let center = new THREE.Vector3(), size = 10, mode = 'orbit';
+
+// userData лежит на узле; у стен с двумя материалами меш — дочерний объект узла
+const dataOf = (o) => (o.userData && o.userData.kind) ? o.userData : (o.parent ? o.parent.userData : {});
+// деталь подходит к текущему состоянию своей галочки-варианта (без варианта — всегда)
+const variantOk = (o) => {
+  const u = dataOf(o), opt = u.option && options.get(u.option);
+  if (u.state_key && doors.has(u.state_key) && doors.get(u.state_key).state !== u.state) return false;   // другое положение двери
+  if (!opt) return true;
+  return opt.choices ? String(u.when).split(',').includes(opt.value) : opt.value === !!u.when;
+};
+
+// ── загрузка ────────────────────────────────────────────
+new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
+  const root = gltf.scene; scene.add(root); modelRoot = root;
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const u = dataOf(o);
+    const g = u.group || 'Прочее';
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(o);
+    if (u.option) {
+      if (!options.has(u.option)) {
+        const choices = u.option_choices ? String(u.option_choices).split('|').map((c) => c.split('=')) : null;
+        options.set(u.option, { label: u.option_label || u.option, choices, parts: [],
+                                value: choices ? String(u.option_default) : !!u.option_default });
+      }
+      options.get(u.option).parts.push(o);
+      if (u.kind === 'furniture' && !u.option_choices && !u.soft && !u.noclick) itemOption.set(u.id, u.option);   // клик по предмету — его галочка
+    }
+    if ((u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) && !u.soft) colliders.push(o);   // soft — шторы: сквозь них можно пройти
+    o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass' && !(o.material && o.material.transparent); o.receiveShadow = true;
+    if (u.kind === 'railing_glass' && o.material) { o.material.transparent = true; o.material.depthWrite = false; o.renderOrder = 2; }
+    if (u.kind === 'glass' && (!u.state || u.state === 'closed')) glassPanes.push(o);   // свет — от стёкол в закрытом положении
+    if (u.state_key) {
+      if (!doors.has(u.state_key)) doors.set(u.state_key, { state: u.state_default || 'closed', parts: [] });
+      doors.get(u.state_key).parts.push(o);
+    }
+    if (o.material && o.material.transparent) { o.material.depthWrite = false; o.renderOrder = 2; }
+    if (o.material && o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    if (u.kind === 'floor') {
+      const box = new THREE.Box3().setFromObject(o);
+      rooms.push({ id: u.id, name: u.name || u.id, area: u.area_m2, outdoor: u.id && u.id.startsWith('VER'), box, mesh: o });
+    }
+  });
+  // модель неподвижна: матрицы деталей не пересчитываются каждый кадр (едущие предметы — updateFollow сам вызывает updateMatrix)
+  root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+  const box = new THREE.Box3().setFromObject(root);
+  box.getCenter(center); size = box.getSize(new THREE.Vector3()).length();
+
+  for (const r of rooms) if (!r.outdoor) {                    // по одной лампе на комнату
+    const c = r.box.getCenter(new THREE.Vector3());
+    const l = new THREE.PointLight(0xfff1e0, 3.5, 7, 1.6); l.position.set(c.x, 2.6, c.z); indoor.add(l);
+  }
+  buildDaylight();
+  buildStripLights(root);                                  // подсветка под шкафами кухни (LED1)
+  fetch('site.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null)   // пейзаж: нет файла — нет пейзажа
+    .then((j) => { if (j && j.site) buildLandscape(j.site); }).catch((e) => console.warn('site.json', e));
+  buildMirrors(root);                                     // живое отражение + серая глянцевая подложка
+  initSlats(root);                                         // перегородка: ламели пересчитываются по толщине
+  initFollow(root);                                        // стол со стульями едет вслед за диваном и ламелями
+  buildUI();
+  for (const k of doors.keys()) setDoor(k, doors.get(k).state);
+  Object.assign(window.apt205, { doors, setDoor, doorAt, toggleDoorAt });   // для отладки из консоли
+  // параметры адреса: ?mode=orbit|top|walk&room=WC1
+  const qs = new URLSearchParams(location.search);
+  const fromUrl = qs.has('mode') || qs.has('room') || qs.has('cam');   // адрес важнее запомненного
+  const saved = fromUrl ? null : loadView();
+  setMode(qs.get('mode') || saved?.mode || 'orbit');
+  if (saved) restoreView(saved);
+  setLight(qs.get('light') === 'windows' ? 'windows' : 'lamps');
+  const rq = qs.get('room'); const r = rq && rooms.find((x) => x.id === rq);
+  if (r) goToRoom(r);
+  viewReady = true;
+  if (qs.has('debug')) setInterval(() => {                 // ?debug — координаты камеры и «свободно ли»
+    const p = camera.position;
+    hint.textContent = `x ${p.x.toFixed(2)}  z ${p.z.toFixed(2)}  ` + (isFree(p.x, p.z, p.y - eye, 0) ? 'свободно' : 'ВНУТРИ ПРЕДМЕТА') + (isFree(p.x, p.z, p.y - eye, CLEAR) ? '' : ' · ближе 40 см к препятствию');
+  }, 300);
+  const cam = qs.get('cam');
+  if (cam) { const v = cam.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); }
+  sceneChanged();
+}, undefined, (err) => { hint.textContent = 'Не удалось загрузить apt205.glb — откройте через ./view.sh'; console.error(err); });
+
+// ── перегородка из ламелей (SLATS1): толщина слайдером, зазор = толщине ─────────
+// Ламели из .glb — по толщине по умолчанию; тут они заменяются своими, пересчитанными по формуле
+// scripts/gen/model.py: slat_rects. Каждая линия (вариант раскладки) берёт геометрию и материал своей первой ламели.
+const MM = 0.001;                                          // план (мм, Z вверх) → three (м): x = X, y = Z, z = −Y
+const slatLines = new Map();                               // id:line → {sp, geom, material, data, meshes: []}
+let slatRoot = null, slatSpec = null, slatSize = null;
+function slatRects(x, y, cover, t) {
+  const r = [];
+  for (let i = 0; ; i++) {
+    const y0 = y + t + 2 * t * i;
+    r.push([x, y0, x + t, y0 + t]);
+    if (y0 + t >= y + cover) return r;
+  }
+}
+function registerMesh(o) {                                 // как при загрузке: слой, вариант, столкновения, тени
+  const u = dataOf(o), g = u.group || 'Прочее';
+  if (!groups.has(g)) groups.set(g, []);
+  groups.get(g).push(o);
+  if (u.option && options.has(u.option)) options.get(u.option).parts.push(o);
+  colliders.push(o);
+  o.castShadow = o.receiveShadow = true;
+  o.visible = groupOn.get(g) !== false && variantOk(o);
+}
+function unregisterMesh(o) {
+  const u = dataOf(o), drop = (arr) => { const i = arr ? arr.indexOf(o) : -1; if (i >= 0) arr.splice(i, 1); };
+  drop(groups.get(u.group || 'Прочее'));
+  if (u.option && options.has(u.option)) drop(options.get(u.option).parts);
+  drop(colliders);
+  if (o.parent) o.parent.remove(o);
+}
+function initSlats(root) {
+  const found = [];
+  root.traverse((o) => { if (o.isMesh && dataOf(o).slat) found.push(o); });
+  for (const o of found) {
+    const u = dataOf(o), sp = typeof u.slat === 'string' ? JSON.parse(u.slat) : u.slat;
+    const key = u.id + ':' + sp.line;
+    if (!slatLines.has(key)) {
+      const geom = o.geometry.clone(); geom.computeBoundingBox();
+      const c = geom.boundingBox.getCenter(new THREE.Vector3());
+      geom.translate(-c.x, -c.y, -c.z);                    // ламель по центру → масштаб по толщине вокруг центра
+      slatLines.set(key, { sp, geom, material: o.material, data: { ...u }, meshes: [] });
+    }
+    slatSpec = slatSpec || sp;
+    unregisterMesh(o);
+  }
+  if (!slatSpec) return;
+  slatRoot = root;
+  let t = slatSpec.size;
+  try { const v = Number(localStorage.getItem('apt205.slat_size')); if (v) t = v; } catch (e) {}
+  setSlatSize(t);
+}
+function setSlatSize(t) {
+  if (!slatSpec) return;
+  t = Math.min(slatSpec.max, Math.max(slatSpec.min, t));
+  slatSize = t;
+  for (const L of slatLines.values()) {
+    for (const m of L.meshes) unregisterMesh(m);
+    L.meshes = [];
+    const { sp } = L, k = t / sp.size;
+    for (const [x0, y0, x1, y1] of slatRects(sp.x, sp.y, sp.cover, t)) {
+      const m = new THREE.Mesh(L.geom, L.material);
+      m.userData = { ...L.data };
+      m.position.set((x0 + x1) / 2 * MM, (sp.z0 + sp.z1) / 2 * MM, -(y0 + y1) / 2 * MM);
+      m.scale.set(k, 1, k);
+      slatRoot.add(m); m.updateMatrixWorld(true);
+      L.meshes.push(m); registerMesh(m);
+    }
+  }
+  colliderBoxes = null;                                    // габариты препятствий пересчитать
+  updateFollow();
+  sceneChanged();
+  try { localStorage.setItem('apt205.slat_size', String(t)); } catch (e) {}
+}
+// ── привязка (follow): предмет едет по x вслед за восточным краем видимых деталей других предметов ─────────
+// follow_anchor — тот же край при вариантах по умолчанию (мм, build_3d.py: follow_anchor); сдвиг = край сейчас − он
+const followers = [];                                      // {node, x0, ids, anchor}
+function initFollow(root) {
+  const seen = new Set();
+  root.traverse((o) => {
+    if (!o.isMesh) return;
+    const node = (o.userData && o.userData.kind) ? o : o.parent, u = node.userData;
+    if (!u.follow || seen.has(node)) return;
+    seen.add(node);
+    followers.push({ node, x0: node.position.x, ids: String(u.follow).split(','), anchor: Number(u.follow_anchor) });
+  });
+  window.apt205.followers = followers;                     // для отладки из консоли
+  updateFollow();
+}
+function updateFollow() {
+  if (!followers.length) return;
+  const edge = new Map();                                  // список id → восточный край сейчас (м)
+  for (const f of followers) {
+    const key = f.ids.join(',');
+    if (!edge.has(key)) {
+      let x = -Infinity;
+      for (const m of colliders) {
+        const u = dataOf(m);
+        if (f.ids.includes(u.id) && variantOk(m)) x = Math.max(x, new THREE.Box3().setFromObject(m).max.x);
+      }
+      edge.set(key, x);
+    }
+    const x = edge.get(key);
+    f.node.position.x = f.x0 + (isFinite(x) ? x - f.anchor * MM : 0);
+    f.node.updateMatrix(); f.node.updateMatrixWorld(true);  // matrixAutoUpdate выключен — матрицу обновляем сами
+  }
+  colliderBoxes = null;                                    // габариты препятствий пересчитать
+  sceneChanged();
+}
+function addSlatSlider(box) {                              // под переключателем «Перегородка»
+  const lab = document.createElement('label');
+  lab.className = 'opt-choice';
+  lab.innerHTML = `Ламели <input type="range" min="${slatSpec.min}" max="${slatSpec.max}" step="${slatSpec.step}"
+    value="${slatSize}" style="flex:1"> <span class="slat-v"></span>`;
+  const out = lab.querySelector('.slat-v'), inp = lab.querySelector('input');
+  const show = () => { out.textContent = `${slatSize / 10} см`; };
+  inp.addEventListener('input', () => { setSlatSize(Number(inp.value)); show(); });
+  show(); box.appendChild(lab);
+  const note = document.createElement('div');
+  note.className = 'opt-choice opt-note'; note.textContent = 'толщина = зазор между ламелями';
+  box.appendChild(note);
+}
+
+// ── зеркала: материал M_mirror → настоящее отражение (Reflector) на наружной грани ──
+let mirrorEnv = null;                                      // окружение для зеркал (работает в любом браузере)
+const reflectors = [];                                     // {ref, live, pts: точки на зеркале (мир)}
+const mirrorWalls = [];                                    // стены — заслоняют зеркала
+const sightRay = new THREE.Raycaster();
+function updateMirrorSight() {                             // live = из камеры видна хоть одна точка зеркала (сквозь проём, не через стену)
+  if (!reflectors.length) return;
+  const ws = mirrorWalls.filter(shown), from = camera.position, d = new THREE.Vector3();
+  for (const R of reflectors) {
+    R.live = !ws.length || R.pts.some((p) => {
+      d.subVectors(p, from); const dist = d.length(); if (dist < 1e-3) return true;
+      sightRay.set(from, d.divideScalar(dist)); sightRay.far = dist;
+      return sightRay.intersectObjects(ws, false).length === 0;
+    });
+  }
+}
+function buildMirrors(root) {
+  if (!mirrorEnv) mirrorEnv = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.02).texture;
+  root.traverse((o) => { if (o.isMesh && dataOf(o).kind === 'wall') mirrorWalls.push(o); });
+  const mirrors = [];
+  root.traverse((o) => { if (o.isMesh && o.material && /mirror/i.test(o.material.name || '')) mirrors.push(o); });
+  for (const m of mirrors) {
+    const b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    // центр предмета, к которому относится зеркало (все части с тем же id) → куда «наружу»
+    const id = dataOf(m).id, own = new THREE.Box3();
+    root.traverse((o) => { if (o.isMesh && o !== m && dataOf(o).id === id) own.expandByObject(o); });
+    const oc = own.isEmpty() ? center : own.getCenter(new THREE.Vector3());
+    const ax = s.x <= s.y && s.x <= s.z ? 'x' : (s.z <= s.y ? 'z' : 'y');
+    const sign = Math.sign(c[ax] - oc[ax]) || 1;
+    const w = ax === 'x' ? s.z : s.x, h = ax === 'y' ? s.z : s.y;
+    const px = Math.min(window.devicePixelRatio, 2);
+    if (new URLSearchParams(location.search).has("noreflector")) continue;   // проверка запасного варианта
+    const ref = new Reflector(new THREE.PlaneGeometry(w, h), {
+      textureWidth: Math.round(1024 * px * w / Math.max(w, h)), textureHeight: Math.round(1024 * px * h / Math.max(w, h)),
+      color: 0xa9b6be, clipBias: 0.003 });          // холодный серо-голубой оттенок стекла
+    ref.position.copy(c); ref.position[ax] += sign * (s[ax] / 2 + 0.0005);
+    if (ax === 'x') ref.rotation.y = sign * Math.PI / 2;
+    else if (ax === 'z') ref.rotation.y = sign > 0 ? 0 : Math.PI;
+    else ref.rotation.x = -sign * Math.PI / 2;
+    ref.userData = { ...dataOf(m) };
+    // отражение пересчитываем, только если зеркало видно хоть краем (не закрыто стенами); иначе — прошлое отражение, его всё равно не видно
+    ref.updateMatrixWorld(true);
+    const R = { ref, live: true, pts: [] };
+    for (const fx of [-0.48, 0, 0.48]) for (const fy of [-0.48, 0, 0.48])
+      R.pts.push(new THREE.Vector3(fx * w, fy * h, 0.01).applyMatrix4(ref.matrixWorld));   // сетка 3 × 3 точек в 1 см перед зеркалом
+    const update = ref.onBeforeRender;
+    ref.onBeforeRender = (...a) => { if (R.live) update.apply(ref, a); };
+    reflectors.push(R);
+    // сама панель тоже зеркальная (запасной вариант, если живое отражение не поддерживается браузером)
+    m.material = new THREE.MeshStandardMaterial({ color: 0xc3ccd2, metalness: 0.15, roughness: 0.12, envMap: mirrorEnv, envMapIntensity: 1.2 });
+    scene.add(ref);                                          // мировые координаты; галочка слоя скрывает через groups
+    const g = groups.get(dataOf(m).group || 'Прочее'); if (g) g.push(ref);
+  }
+}
+
+// ── дневной свет: солнце (одна тень на всю квартиру) + мягкий свет неба у каждого окна ──
+// Солнце светит сквозь стёкла (они тень не дают), стены, рамы, мебель и потолок — дают.
+// Направление — по времени суток (слайдер «Время», считается как солнце на небе пейзажа).
+const SUN_IN = 3.0;                                        // сила прямого солнца в квартире (при высоте > ~8°)
+const SKY_IN = 6.0;                                        // яркость неба в окне (RectAreaLight) днём
+const HEMI_DAY = 1.1;                                      // общий рассеянный свет днём (вместо отражений от стен и пола)
+const skyLights = [];
+let skyK = 1;                                              // доля дневного света неба: 1 — день, меньше — у горизонта
+RectAreaLightUniformsLib.init();
+const sunIn = new THREE.DirectionalLight(0xfff1dc, SUN_IN);
+sunIn.castShadow = true;
+sunIn.shadow.mapSize.set(TOUCH ? 2048 : 4096, TOUCH ? 2048 : 4096);   // квартира ~20 м → ~5 мм на точку тени (телефон — 1 см)
+sunIn.shadow.bias = -0.0002; sunIn.shadow.normalBias = 0.03; sunIn.shadow.radius = 3;
+daylight.add(sunIn, sunIn.target);
+let sunInDir = new THREE.Vector3(-0.4, 0.75, 0.5).normalize();   // пока нет site.json — условно
+function placeSunIn() {                                    // ортокамера тени — вокруг всей модели, со стороны солнца
+  const r = size / 2 + 0.5;
+  sunIn.target.position.copy(center);
+  sunIn.position.copy(center).addScaledVector(sunInDir, r + 2);
+  const c = sunIn.shadow.camera;
+  c.left = c.bottom = -r; c.right = c.top = r; c.near = 0.5; c.far = 2 * r + 4;
+  c.updateProjectionMatrix();
+  sunIn.target.updateMatrixWorld(); sunIn.updateMatrixWorld();
+}
+function buildDaylight() {
+  // потолок в «Обзоре» скрыт, но солнце сверху он всё равно должен закрывать: его копия, которая видна только тени
+  const ghost = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  for (const m of groups.get('Потолок') || []) {
+    const g = new THREE.Mesh(m.geometry, ghost);
+    g.matrixAutoUpdate = false; g.matrix.copy(m.matrixWorld); g.matrixWorld.copy(m.matrixWorld);
+    g.castShadow = true; g.receiveShadow = false;
+    daylight.add(g);
+  }
+  placeSunIn();
+  // свет неба: светящийся прямоугольник размером с остекление проёма, светит внутрь (мягко, без пятен, без теней)
+  const byOpening = new Map();                             // id проёма → общий габарит его стёкол
+  for (const g of glassPanes) {
+    const id = dataOf(g).id || g.uuid;
+    if (!byOpening.has(id)) byOpening.set(id, new THREE.Box3());
+    byOpening.get(id).expandByObject(g);
+  }
+  for (const b of byOpening.values()) {
+    const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    // нормаль стекла — самая тонкая сторона; внутрь — в сторону центра квартиры
+    const n = s.x < s.z ? new THREE.Vector3(Math.sign(center.x - c.x) || 1, 0, 0)
+                        : new THREE.Vector3(0, 0, Math.sign(center.z - c.z) || 1);
+    const L = new THREE.RectAreaLight(0xeef3ff, SKY_IN, Math.max(s.x, s.z), s.y);
+    L.position.copy(c).addScaledVector(n, 0.05);
+    L.lookAt(L.position.clone().add(n));
+    daylight.add(L); skyLights.push(L);
+  }
+  window.apt205.skyLights = skyLights;                     // для отладки из консоли
+}
+
+// ── подсветка кухни (LED1 под шкафами, LED2 над шкафами): у каждой светящейся детали (userData.light_dir: down | up) —
+// прямоугольный свет по всей её длине, вниз или вверх; светит, только когда деталь видна (галочка / клик по выключателю).
+// Свет есть всегда, выключенный — с нулевой яркостью: число источников не меняется → шейдеры не пересобираются.
+function buildStripLights(root) {
+  root.traverse((o) => {
+    const mt = o.material, dir = o.isMesh && dataOf(o).light_dir;
+    if (!dir || !mt || !mt.emissive) return;
+    const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
+    const alongX = s.x > s.z;
+    const L = new THREE.RectAreaLight(mt.emissive.getHex(), 0, alongX ? s.x : STRIP_W, alongX ? STRIP_W : s.z);
+    const up = dir === 'up';
+    L.position.set(c.x, up ? b.max.y + 0.002 : b.min.y - 0.002, c.z);
+    L.rotation.x = up ? Math.PI / 2 : -Math.PI / 2;        // светит вверх / вниз (−z света → ±y); ширина — по x, высота — по z
+    scene.add(L); stripLights.push([o, L]);
+  });
+  syncStripLights();
+  window.apt205.stripLights = stripLights;                 // для отладки из консоли
+}
+function syncStripLights() {
+  for (const [m, L] of stripLights) {
+    let on = true;
+    for (let o = m; o; o = o.parent) if (!o.visible) { on = false; break; }
+    L.intensity = on ? STRIP_IN : 0;
+  }
+}
+
+// ── пейзаж вокруг (слой 60_site.yaml → site.json + terrain.bin): небо с солнцем, настоящий рельеф, дымка ──
+// Сторона света: north — угол по часовой от верха листа (+Y плана = −z в three) до севера.
+// Своя сцена и своя камера (видно до ~60 км): рисуется первой, потом глубина сбрасывается и поверх — квартира.
+const outdoor = new THREE.Scene();
+const farCam = new THREE.PerspectiveCamera();
+const landscape = new THREE.Group(); outdoor.add(landscape);
+let landscapeOn = true, landscapeShown = false, siteInfo = null;
+try { landscapeOn = localStorage.getItem('apt205.landscape') !== '0'; } catch (e) {}
+const HORIZON = new THREE.Color(0xd9e3ea), ZENITH = new THREE.Color(0x5d93cf);   // цвет неба у горизонта и в зените
+
+function compass(deg) {                                    // направление по компасу (0 — север, 90 — восток) → вектор three
+  const a = THREE.MathUtils.degToRad(siteInfo.north + deg);
+  return new THREE.Vector3(Math.sin(a), 0, -Math.cos(a));
+}
+// положение солнца (упрощённо, точность ~1°): азимут от севера по часовой и высота, градусы
+function sunPosition(lat, lon, date, hours, tz) {
+  const doy = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 864e5);
+  const B = 2 * Math.PI * (doy - 81) / 364;
+  const eot = 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);          // уравнение времени, мин
+  const decl = THREE.MathUtils.degToRad(23.44 * Math.sin(2 * Math.PI * (284 + doy) / 365));
+  const solar = hours + (4 * (lon - 15 * tz) + eot) / 60;                               // истинное солнечное время, ч
+  const H = THREE.MathUtils.degToRad(15 * (solar - 12)), phi = THREE.MathUtils.degToRad(lat);
+  const el = Math.asin(Math.sin(phi) * Math.sin(decl) + Math.cos(phi) * Math.cos(decl) * Math.cos(H));
+  const az = Math.atan2(-Math.sin(H), Math.tan(decl) * Math.cos(phi) - Math.sin(phi) * Math.cos(H));
+  return { az: (THREE.MathUtils.radToDeg(az) + 360) % 360, el: THREE.MathUtils.radToDeg(el) };
+}
+function sunDate(s) {                                      // s.sun.date: today | "MM-DD"
+  const now = new Date(), cfg = s.sun || {};
+  return cfg.date && cfg.date !== 'today' ? new Date(now.getFullYear(), +cfg.date.split('-')[0] - 1, +cfg.date.split('-')[1]) : now;
+}
+function sunAt(s, hours) {                                 // местное время, ч → направление на солнце (dir — не ниже 1° над горизонтом)
+  const date = sunDate(s);
+  const tz = date.getMonth() >= 3 && date.getMonth() <= 9 ? 3 : 2;                    // Кипр: летнее время ≈ апрель–октябрь
+  const p = sunPosition(s.location.lat, s.location.lon, date, hours, tz);
+  const el = THREE.MathUtils.degToRad(Math.max(p.el, 1));
+  const d = compass(p.az).multiplyScalar(Math.cos(el)); d.y = Math.sin(el);
+  return { dir: d.normalize(), az: p.az, el: p.el, hours };
+}
+function sunDirection(s) {                                 // по времени из 60_site.yaml (s.sun.time "HH:MM")
+  const [hh, mm] = String((s.sun || {}).time || '14:00').split(':').map(Number);
+  return sunAt(s, hh + mm / 60);
+}
+function daylightHours(s) {                                // восход и закат (ч), с шагом 5 мин
+  let rise = 6, set = 18;
+  for (let m = 0; m < 1440; m += 5) if (sunAt(s, m / 60).el > 0) { rise = m / 60; break; }
+  for (let m = 1435; m >= 0; m -= 5) if (sunAt(s, m / 60).el > 0) { set = m / 60; break; }
+  return { rise, set };
+}
+// ── время суток (слайдер «Время»): солнце на небе, свет улицы и солнце в квартире ──
+let skyMat = null, outSun = null;
+const hhmm = (h) => { const m = Math.round(h * 60); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
+function setSunTime(hours) {
+  if (!siteInfo) return;
+  const p = sunAt(siteInfo, hours);
+  if (skyMat) skyMat.uniforms.sunDir.value.copy(p.dir);
+  if (outSun) outSun.position.copy(p.dir).multiplyScalar(1000);
+  sunInDir.copy(p.dir); placeSunIn();
+  // у горизонта солнце слабеет и желтеет (толща воздуха); за горизонтом — только свет неба
+  const k = THREE.MathUtils.smoothstep(p.el, -0.5, 8);
+  sunIn.intensity = SUN_IN * k;
+  sunIn.color.setRGB(1.0, 0.86 + 0.1 * k, 0.70 + 0.18 * k);
+  // небо: светлеет вместе с подъёмом солнца (у горизонта ~треть дневного)
+  skyK = 0.3 + 0.7 * THREE.MathUtils.smoothstep(p.el, 0, 25);
+  for (const L of skyLights) L.intensity = SKY_IN * skyK;
+  updateHemi();
+  window.apt205.sun = p;                                    // для отладки: азимут и высота солнца
+  const v = document.getElementById('sun-v');
+  if (v) { v.textContent = hhmm(hours); v.parentElement.title = `Солнце: азимут ${p.az.toFixed(0)}°, высота ${p.el.toFixed(0)}° (дата — 60_site.yaml)`; }
+  sceneChanged();
+}
+function initSunSlider(s) {
+  const { rise, set } = daylightHours(s), inp = document.getElementById('sun-time');
+  inp.min = Math.floor(rise * 12) * 5; inp.max = Math.ceil(set * 12) * 5; inp.step = 5;   // минуты от полуночи
+  let m = Math.round(sunDirection(s).hours * 60);
+  try { const v = Number(localStorage.getItem('apt205.sun_time')); if (v) m = v; } catch (e) {}
+  inp.value = Math.min(+inp.max, Math.max(+inp.min, m));
+  inp.addEventListener('input', () => {
+    setSunTime(+inp.value / 60);
+    try { localStorage.setItem('apt205.sun_time', inp.value); } catch (e) {}
+  });
+  setSunTime(+inp.value / 60);
+  updateSunRow();
+}
+function updateSunRow() { document.getElementById('sun-row').style.display = siteInfo && lightMode === 'windows' ? '' : 'none'; }
+
+// цвет рельефа по высоте и уклону (временно, до спутниковой окраски): море, пляж, сухая трава, кустарник, камень, лес в горах
+const T_SEA = new THREE.Color(0x3f7391), T_SAND = new THREE.Color(0xcfc09a), T_DRY = new THREE.Color(0xb5a676),
+      T_SCRUB = new THREE.Color(0x868654), T_ROCK = new THREE.Color(0x9d907c), T_FOREST = new THREE.Color(0x56633f);
+function terrainColor(h, slope, sea, c) {
+  if (h < sea - 0.5) return c.copy(T_SEA);
+  c.copy(T_DRY).lerp(T_SCRUB, THREE.MathUtils.smoothstep(slope, 0.05, 0.3));
+  c.lerp(T_FOREST, THREE.MathUtils.smoothstep(h, 500, 1000));
+  c.lerp(T_ROCK, THREE.MathUtils.smoothstep(slope, 0.5, 0.9) * 0.8);
+  return c.lerp(T_SAND, 1 - THREE.MathUtils.smoothstep(h, sea + 2, sea + 6));
+}
+// кольца рельефа: сетки высот вокруг дома (x — восток, строка — север), внутреннее кольцо вырезано из внешнего
+async function loadTerrain(s) {
+  const t = s.terrain;
+  const all = new Int16Array(await (await fetch(t.file + '?v=' + Date.now())).arrayBuffer());
+  const g = new THREE.Group(), sea = t.sea_level || 0, c = new THREE.Color();
+  g.rotation.y = -THREE.MathUtils.degToRad(s.north);       // север (−z сетки) → по компасу
+  g.position.set(center.x, -t.h0 - (s.floor_above_ground || 3150) * MM, center.z);   // земля у дома — на этаж ниже пола
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  t.rings.forEach((r, k) => {
+    const n = r.n, st = r.step, H = (i, j) => all[r.offset + j * n + i] * t.scale, inner = k ? t.rings[k - 1].half : -1;
+    const pos = new Float32Array(n * n * 3), col = new Float32Array(n * n * 3);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const v = j * n + i, h = H(i, j);
+      pos[v * 3] = -r.half + i * st; pos[v * 3 + 1] = h; pos[v * 3 + 2] = r.half - j * st;   // z = −север
+      const sx = (H(Math.min(i + 1, n - 1), j) - H(Math.max(i - 1, 0), j)) / (2 * st);
+      const sy = (H(i, Math.min(j + 1, n - 1)) - H(i, Math.max(j - 1, 0))) / (2 * st);
+      terrainColor(h, Math.hypot(sx, sy), sea, c); col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
+    }
+    const idx = [];
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+      const e0 = -r.half + i * st, n0 = -r.half + j * st;
+      if (e0 >= -inner && e0 + st <= inner && n0 >= -inner && n0 + st <= inner) continue;   // под внутренним кольцом
+      const a = j * n + i, b = a + 1, cc = a + n, d = cc + 1;
+      idx.push(a, b, cc, b, d, cc);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
+    geo.computeVertexNormals();
+    g.add(new THREE.Mesh(geo, mat));
+  });
+  landscape.add(g);
+  sceneChanged();
+}
+
+function buildLandscape(s) {
+  siteInfo = s;
+  const sun = sunDirection(s);
+  // небо: сфера вокруг камеры, всегда позади всего (глубина = дальняя плоскость)
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, fog: false,
+    uniforms: { sunDir: { value: sun.dir.clone() }, horizon: { value: HORIZON }, zenith: { value: ZENITH } },
+    vertexShader: `varying vec3 vDir;
+      void main() { vDir = position; gl_Position = projectionMatrix * viewMatrix * vec4(position + cameraPosition, 1.0); gl_Position.z = gl_Position.w * 0.99999; }`,
+    fragmentShader: `uniform vec3 sunDir, horizon, zenith; varying vec3 vDir;
+      void main() {
+        vec3 d = normalize(vDir);
+        float up = max(d.y, 0.0);
+        vec3 c = mix(horizon, zenith, pow(up, 0.55));
+        float cs = max(dot(d, sunDir), 0.0);
+        c += vec3(1.0, 0.93, 0.8) * (pow(cs, 12.0) * 0.18 + pow(cs, 200.0) * 0.5);        // ореол вокруг солнца
+        c = mix(c, vec3(1.0, 0.98, 0.92) * 4.0, smoothstep(0.99985, 0.9999, cs));          // диск солнца
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  }));
+  sky.frustumCulled = false; sky.renderOrder = -1;
+  landscape.add(sky);
+  // свет улицы — свой, от солнца пейзажа; на квартиру не влияет
+  outSun = new THREE.DirectionalLight(0xfff2df, 2.6); outSun.position.copy(sun.dir).multiplyScalar(1000);
+  outdoor.add(outSun, new THREE.HemisphereLight(0xcfe0f2, 0x8c7c62, 1.1));
+  const t = s.terrain || {};
+  outdoor.fog = new THREE.Fog(HORIZON, t.haze_from || 800, t.haze_to || 32000);
+  if (s.terrain) loadTerrain(s).catch((e) => console.warn('terrain', e));
+  initSunSlider(s);
+  updateLandscape();
+}
+function updateLandscape() {
+  const on = !!siteInfo && landscapeOn && mode !== 'top';  // на виде сверху (план) — без пейзажа
+  landscapeShown = on;
+  document.getElementById('credit').style.display = on ? '' : 'none';
+  sceneChanged();
+}
+
+// общий рассеянный фон: при обзоре/сверху ламп нет — фон сильнее, чтобы белые стены были белыми
+function updateHemi() { hemi.intensity = lightMode === 'windows' ? HEMI_DAY * skyK : (mode === 'walk' ? 1.3 : 2.2); }
+
+function setLight(m) {
+  lightMode = m;
+  document.getElementById('l-lamps').classList.toggle('on', m === 'lamps');
+  document.getElementById('l-windows').classList.toggle('on', m === 'windows');
+  const win = m === 'windows';
+  daylight.visible = win;
+  sun.visible = fill.visible = !win;
+  updateSunRow();
+  updateHemi();
+  indoor.visible = !win && mode === 'walk';
+  scene.background.set(win ? 0xcfd8e3 : 0xe9ecf1);
+  sceneChanged();
+}
+
+// ── двери и окна: клик — открыть / закрыть (два положения, без анимации; сквозь двери можно ходить, как раньше) ──
+function setDoor(key, state) {
+  const d = doors.get(key); if (!d) return;
+  d.state = state;
+  for (const m of d.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
+  sceneChanged();
+}
+const shown = (o) => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+const pickRay = new THREE.Raycaster();
+// что под точкой экрана (ndc −1…1): ключ двери/створки или null. Берём первое видимое попадание — сквозь стену не кликается
+function doorAt(nx, ny) {
+  if (!modelRoot) return null;
+  pickRay.setFromCamera(new THREE.Vector2(nx, ny), camera);
+  for (const hit of pickRay.intersectObject(modelRoot, true)) {
+    if (!hit.object.isMesh || !shown(hit.object)) continue;
+    const u = dataOf(hit.object);
+    if (u.click && u.option && options.has(u.option)) {    // шторы: клик по полотну — следующий вариант; дверь за ними не нажать
+      const to = String(u.click).split(',').map((t) => t.split('>')).find(([f]) => f === options.get(u.option).value);
+      return to ? 'opt:' + u.option + '=' + to[1] : null;
+    }
+    if (u.click_option && options.has(u.click_option)) return 'opt:' + u.click_option;   // выключатель → его галочка
+    if (u.kind === 'railing_glass' || u.soft) continue;     // сквозь стекло ограждения и карниз — можно
+    if (u.toggle === 'door') return doors.has(u.id) ? u.id : null;
+    if (u.toggle === 'leaf') return doors.has(u.state_key) ? u.state_key : null;   // дверца мебели (шкаф CAB1)
+    if (u.toggle === 'halves') {                           // створки: половина проёма, куда попали (по оси стены, план в мм)
+      const [sx, sy, dx, dy, w] = String(u.uframe).split(',').map(Number);
+      const along = (hit.point.x / MM - sx) * dx + (-hit.point.z / MM - sy) * dy;
+      const key = u.id + ':' + (along < w / 2 ? 1 : 2);
+      return doors.has(key) ? key : null;
+    }
+    if (u.kind === 'furniture' && itemOption.has(u.id)) return 'opt:' + itemOption.get(u.id);   // стол / кушетка → галочка
+    return null;
+  }
+  return null;
+}
+function toggleDoorAt(nx, ny) {
+  const k = doorAt(nx, ny); if (!k) return false;
+  if (k.startsWith('opt:') && k.includes('=')) {           // выбор (шторы): поставить вариант и отметить радиокнопку
+    const [id, v] = k.slice(4).split('=');
+    setOption(id, v);
+    const el = document.querySelector(`input[name="o-${id}"][value="${v}"]`); if (el) el.checked = true;
+    return true;
+  }
+  if (k.startsWith('opt:')) {                              // как галочка в «Вариантах»: переключить и отметить
+    const id = k.slice(4), v = !options.get(id).value;
+    setOption(id, v);
+    const el = document.getElementById('o-' + id); if (el) el.checked = v;
+    return true;
+  }
+  setDoor(k, doors.get(k).state === 'open' ? 'closed' : 'open');
+  return true;
+}
+let modelRoot = null;
+
+// ── интерфейс ──────────────────────────────────────────
+function setVisible(name, on) { groupOn.set(name, on); for (const m of groups.get(name) || []) m.visible = on && variantOk(m); sceneChanged(); }
+function setOption(id, value) {           // value: true|false (галочка) или id варианта (выбор)
+  const opt = options.get(id); if (!opt) return;
+  opt.value = value;
+  for (const m of opt.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
+  updateFollow();
+  sceneChanged();
+  try { localStorage.setItem('apt205.opt.' + id, opt.choices ? value : (value ? '1' : '0')); } catch (e) {}
+}
+
+function buildUI() {
+  const box = document.getElementById('layers');
+  const names = [...groups.keys()].sort((a, b) => (GROUP_ORDER.indexOf(a) + 99) % 99 - (GROUP_ORDER.indexOf(b) + 99) % 99);
+  for (const n of names) {
+    const id = 'g-' + n;
+    const lab = document.createElement('label');
+    lab.innerHTML = `<input type="checkbox" id="${id}" checked> ${n}`;
+    box.appendChild(lab);
+    lab.querySelector('input').addEventListener('change', (e) => setVisible(n, e.target.checked));
+  }
+  const obox = document.getElementById('options');          // варианты: галочка или переключатель (состояние запоминается)
+  for (const [id, opt] of options) {
+    let v = opt.value, saved = null;
+    try { saved = localStorage.getItem('apt205.opt.' + id); } catch (e) {}
+    if (opt.choices) {
+      if (saved !== null && opt.choices.some(([c]) => c === saved)) v = saved;
+      const title = document.createElement('div');
+      title.className = 'opt-title'; title.textContent = opt.label;
+      obox.appendChild(title);
+      for (const [c, cl] of opt.choices) {
+        const lab = document.createElement('label');
+        lab.className = 'opt-choice';
+        lab.innerHTML = `<input type="radio" name="o-${id}" value="${c}"${c === v ? ' checked' : ''}> ${cl}`;
+        obox.appendChild(lab);
+        lab.querySelector('input').addEventListener('change', (e) => { if (e.target.checked) setOption(id, c); });
+      }
+      if (slatSpec && opt.parts.some((m) => dataOf(m).slat)) addSlatSlider(obox);
+    } else {
+      if (saved !== null) v = saved === '1';
+      const lab = document.createElement('label');
+      lab.innerHTML = `<input type="checkbox" id="o-${id}"${v ? ' checked' : ''}> ${opt.label}`;
+      obox.appendChild(lab);
+      lab.querySelector('input').addEventListener('change', (e) => setOption(id, e.target.checked));
+    }
+    setOption(id, v);
+  }
+  document.getElementById('options-h').style.display = options.size ? '' : 'none';
+  const list = document.getElementById('rooms');
+  let inside = 0, out = 0;
+  for (const r of rooms.sort((a, b) => b.area - a.area)) {
+    const b = document.createElement('button');
+    b.innerHTML = `<span>${r.name}</span><span>${(r.area ?? 0).toFixed(2)} м²</span>`;
+    b.addEventListener('click', () => goToRoom(r));
+    list.appendChild(b);
+    if (r.outdoor) out += r.area; else inside += r.area;
+  }
+  document.getElementById('total').textContent = `Жилая ${inside.toFixed(2)} м² · балконы ${out.toFixed(2)} м²`;
+  document.getElementById('toggle').addEventListener('click', () => document.getElementById('ui').classList.toggle('hidden'));
+}
+
+function setCheckbox(name, on) { const el = document.getElementById('g-' + name); if (el) el.checked = on; setVisible(name, on); }
+
+function setMode(m) {
+  mode = m;
+  for (const id of ['orbit', 'top', 'walk']) document.getElementById('m-' + id).classList.toggle('on', id === m);
+  const ceil = m === 'walk';
+  setCheckbox('Потолок', ceil);
+  indoor.visible = m === 'walk' && lightMode === 'lamps'; updateHemi(); sceneChanged();
+  cross.style.display = 'none';
+  updateLandscape();
+  frame();
+  document.body.classList.toggle('touch-walk', TOUCH && m === 'walk');
+  if (m === 'walk') {
+    orbit.enabled = false;
+    const r = rooms.find((x) => x.name.startsWith('Гостиная')) || rooms[0];
+    if (!walk.isLocked) placeIn(r);
+    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатели на кухне — подсветка'; }
+    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — присесть · пробел — вытянуться · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть, по выключателям на кухне — подсветка · Esc — выйти';
+    return;
+  }
+  joyReset();
+  if (walk.isLocked) walk.unlock();
+  orbit.enabled = true;
+  orbit.target.copy(center);
+  if (m === 'top') camera.position.set(center.x, center.y + size * 1.15, center.z + 0.001);
+  else camera.position.set(center.x - size * 0.55, center.y + size * 0.75, center.z + size * 0.7);
+  camera.lookAt(center); orbit.update();
+  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатель — подсветка'
+                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери, шкафу, столу, кушетке, шторам — открыть/закрыть, по выключателю — подсветка';
+}
+function hidePanelOnPhone() { if (innerWidth <= 640) document.getElementById('ui').classList.add('hidden'); }
+
+// встать у края комнаты в свободном месте (не в мебели, ≥ CLEAR от стен и предметов) и смотреть через комнату
+const CLEAR = 0.4;
+// препятствия делим на «предметы» (мебель, шкафы, кухня — прямоугольные, проверяем по габаритам)
+// и «стены» (бывают Г-образными — габарит накрыл бы комнату, поэтому проверяем лучами)
+let colliderBoxes = null;
+const isWallLike = (o) => { const k = dataOf(o).kind; return k === 'wall' || k === 'railing_glass'; };
+function obstacleBoxes() {
+  if (!colliderBoxes) colliderBoxes = colliders.map((o) => isWallLike(o) ? null : new THREE.Box3().setFromObject(o));
+  return colliderBoxes;
+}
+const DIRS8 = [...Array(8).keys()].map((i) => new THREE.Vector3(Math.cos(i * Math.PI / 4), 0, Math.sin(i * Math.PI / 4)));
+const walls = () => colliders.filter(isWallLike);
+const probe = new THREE.Raycaster();
+function isFree(x, z, footY, clear) {
+  const boxes = obstacleBoxes();
+  for (let i = 0; i < boxes.length; i++) {
+    const b = boxes[i];
+    if (!b || !variantOk(colliders[i])) continue;
+    if (b.max.y < footY + 0.05 || b.min.y > footY + EYE) continue;   // ниже пола / выше головы (верхние шкафы)
+    if (x > b.min.x - clear && x < b.max.x + clear && z > b.min.z - clear && z < b.max.z + clear) return false;
+  }
+  if (clear > 0) {
+    const ws = walls();
+    for (const d of DIRS8) {
+      probe.set(new THREE.Vector3(x, footY + 0.5, z), d); probe.far = clear;
+      if (probe.intersectObjects(ws, false).length) return false;
+    }
+  }
+  return true;
+}
+function placeIn(r) {
+  const b = r.box, y = b.min.y + EYE;
+  const down = new THREE.Raycaster();
+  const onFloor = (x, z) => { down.set(new THREE.Vector3(x, y + 1, z), new THREE.Vector3(0, -1, 0)); return down.intersectObject(r.mesh, false).length > 0; };
+  const c = r.box.getCenter(new THREE.Vector3());
+  // перебираем сетку точек 20 см; из свободных берём самую далёкую от центра комнаты (у края → видно всю комнату)
+  let best = null, bestD = -1;
+  for (let x = b.min.x + 0.1; x < b.max.x; x += 0.2)
+    for (let z = b.min.z + 0.1; z < b.max.z; z += 0.2) {
+      // пол этой комнаты на CLEAR во все стороны (не в дверном проёме) и нет препятствий ближе CLEAR
+      if (!onFloor(x, z) || !onFloor(x + CLEAR, z) || !onFloor(x - CLEAR, z) || !onFloor(x, z + CLEAR) || !onFloor(x, z - CLEAR)) continue;
+      if (!isFree(x, z, b.min.y, CLEAR)) continue;
+      const d = Math.hypot(x - c.x, z - c.z);
+      if (d > bestD) { bestD = d; best = [x, z]; }
+    }
+  const [x, z] = best || [c.x, c.z];
+  camera.position.set(x, y, z); eye = EYE;
+  camera.lookAt(2 * c.x - x, y - 0.25, 2 * c.z - z);
+}
+
+function goToRoom(r) {
+  if (mode !== 'walk') setMode('walk');
+  placeIn(r);
+  if (TOUCH) hidePanelOnPhone();
+}
+
+document.getElementById('m-orbit').onclick = () => setMode('orbit');
+document.getElementById('m-top').onclick = () => setMode('top');
+document.getElementById('m-walk').onclick = () => setMode('walk');
+document.getElementById('l-lamps').onclick = () => setLight('lamps');
+document.getElementById('l-windows').onclick = () => setLight('windows');
+const exp = document.getElementById('exposure');                     // ползунок яркости (запоминается в браузере)
+try { const v = localStorage.getItem('apt205.exposure2'); if (v) exp.value = v; } catch (e) {}
+const applyExposure = () => { renderer.toneMappingExposure = +exp.value; invalidate(); try { localStorage.setItem('apt205.exposure2', exp.value); } catch (e) {} };
+exp.addEventListener('input', applyExposure); applyExposure();
+const landEl = document.getElementById('landscape');                 // галочка «Пейзаж» (запоминается в браузере)
+landEl.checked = landscapeOn;
+landEl.addEventListener('change', () => {
+  landscapeOn = landEl.checked; updateLandscape();
+  try { localStorage.setItem('apt205.landscape', landscapeOn ? '1' : '0'); } catch (e) {}
+});
+renderer.domElement.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && !walk.isLocked) walk.lock(); });
+walk.addEventListener('lock', () => { cross.style.display = 'block'; });
+walk.addEventListener('unlock', () => { cross.style.display = 'none'; cross.classList.remove('act'); });
+// мышь захвачена (режим «Ходить»): клик — дверь под прицелом (центр экрана)
+document.addEventListener('mousedown', (e) => { if (walk.isLocked && e.button === 0) toggleDoorAt(0, 0); });
+// остальное (обзор, сверху, телефон): короткое касание / клик без сдвига — дверь под пальцем / курсором
+const tap = { id: null, x: 0, y: 0, t: 0 };
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (walk.isLocked || (mode === 'walk' && e.pointerType === 'mouse') || e.button !== 0) return;   // мышь в «Ходить» — захват
+  tap.id = e.pointerId; tap.x = e.clientX; tap.y = e.clientY; tap.t = performance.now();
+});
+renderer.domElement.addEventListener('pointerup', (e) => {
+  if (e.pointerId !== tap.id) return;
+  tap.id = null;
+  if (Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 8 || performance.now() - tap.t > 500) return;   // вращали / смотрели
+  toggleDoorAt(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+});
+// подсказка: прицел / курсор над дверью (проверка ~8 раз в секунду)
+let hoverT = 0, mouseNdc = null;
+renderer.domElement.addEventListener('pointermove', (e) => {
+  hoverDirty = true;
+  mouseNdc = e.pointerType === 'mouse' ? [e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1] : null;
+});
+renderer.domElement.addEventListener('pointerleave', () => { mouseNdc = null; hoverDirty = true; });
+function updateHover() {
+  if (!hoverDirty) return;
+  const now = performance.now(); if (now - hoverT < 120) return; hoverT = now; hoverDirty = false;
+  if (walk.isLocked) { cross.classList.toggle('act', !!doorAt(0, 0)); return; }
+  renderer.domElement.style.cursor = (mode !== 'walk' && mouseNdc && doorAt(...mouseNdc)) ? 'pointer' : '';
+}
+
+// ── ходьба со столкновениями ───────────────────────────
+const keys = {};
+const typing = (e) => e.target.matches?.('input[type=text], input:not([type]), textarea, select');
+// пробел в «Ходить» — только «вытянуться»: не нажимать кнопку в фокусе (иначе «Ходить» сработает ещё раз) и не листать
+const ownSpace = (e) => e.code === 'Space' && mode === 'walk' && !typing(e);
+addEventListener('keydown', (e) => { keys[e.code] = true; if (ownSpace(e)) e.preventDefault(); });
+addEventListener('keyup', (e) => { keys[e.code] = false; if (ownSpace(e)) e.preventDefault(); });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });   // отпустили клавишу в другом окне
+
+// ── высота глаз: Shift — присесть (0,7 м), пробел — вытянуться (2,5 м), отпустил — снова 1,7 м ──
+let eye = EYE;                                   // текущая высота глаз над полом (плавно догоняет цель)
+function stepEye(dt) {
+  const target = keys.ShiftLeft || keys.ShiftRight ? EYE_LOW : keys.Space ? EYE_HIGH : EYE;
+  if (eye === target) return;
+  const foot = camera.position.y - eye;
+  eye = target > eye ? Math.min(target, eye + EYE_RATE * dt) : Math.max(target, eye - EYE_RATE * dt);
+  camera.position.y = foot + eye;
+}
+const ray = new THREE.Raycaster();
+
+function blocked(from, dir, dist) {
+  const foot = from.y - eye;
+  for (const h of [0.3, 1.0, 1.5]) {           // проверяем на трёх высотах (пороги, подоконники)
+    ray.set(new THREE.Vector3(from.x, foot + h, from.z), dir);
+    ray.far = dist + RADIUS;
+    for (const hit of ray.intersectObjects(colliders, false)) {
+      if (!variantOk(hit.object)) continue;                        // другой вариант (галочка выключена)
+      // если стоим внутри этого предмета (застряли) — он не держит, можно выйти
+      const bb = obstacleBoxes()[colliders.indexOf(hit.object)];   // у стен bb = null → держат всегда
+      if (bb && from.x > bb.min.x && from.x < bb.max.x && from.z > bb.min.z && from.z < bb.max.z) continue;
+      return true;
+    }
+  }
+  return false;
+}
+
+// ── сенсорное управление: джойстик (идти) + палец по экрану (смотреть) ──
+const joyEl = document.getElementById('joy'), knob = joyEl.querySelector('.knob');
+const joy = { id: null, f: 0, s: 0 };
+function joyReset() { joy.id = null; joy.f = joy.s = 0; knob.style.transform = ''; }
+function joyMove(e) {
+  const r = joyEl.getBoundingClientRect(), R = r.width / 2;
+  let dx = e.clientX - (r.left + R), dy = e.clientY - (r.top + R);
+  const k = Math.hypot(dx, dy); if (k > R) { dx *= R / k; dy *= R / k; }
+  knob.style.transform = `translate(${dx}px, ${dy}px)`;
+  joy.s = dx / R; joy.f = -dy / R;
+  if (Math.hypot(joy.s, joy.f) < 0.12) joy.s = joy.f = 0;                 // мёртвая зона
+}
+joyEl.addEventListener('pointerdown', (e) => { joy.id = e.pointerId; joyEl.setPointerCapture(e.pointerId); joyMove(e); e.preventDefault(); });
+joyEl.addEventListener('pointermove', (e) => { if (e.pointerId === joy.id) joyMove(e); });
+for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) joyEl.addEventListener(ev, (e) => { if (e.pointerId === joy.id) joyReset(); });
+
+const look = { id: null, x: 0, y: 0 };
+const eul = new THREE.Euler(0, 0, 0, 'YXZ');
+renderer.domElement.addEventListener('pointerdown', (e) => {
+  if (mode !== 'walk' || walk.isLocked || e.pointerType === 'mouse' || look.id !== null) return;
+  look.id = e.pointerId; look.x = e.clientX; look.y = e.clientY;
+});
+addEventListener('pointermove', (e) => {
+  if (e.pointerId !== look.id) return;
+  const dx = e.clientX - look.x, dy = e.clientY - look.y; look.x = e.clientX; look.y = e.clientY;
+  eul.setFromQuaternion(camera.quaternion);
+  eul.y -= dx * LOOK_SENS; eul.x = Math.max(-1.5, Math.min(1.5, eul.x - dy * LOOK_SENS));
+  camera.quaternion.setFromEuler(eul);
+});
+for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, (e) => { if (e.pointerId === look.id) look.id = null; });
+
+function stepWalk(dt) {
+  const f = Math.max(-1, Math.min(1, (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) + joy.f));
+  const s = Math.max(-1, Math.min(1, (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.s));
+  if (!f && !s) return;
+  const fwd = new THREE.Vector3(); camera.getWorldDirection(fwd); fwd.y = 0; fwd.normalize();
+  const right = new THREE.Vector3().crossVectors(fwd, camera.up).normalize();
+  const mag = Math.min(1, Math.hypot(f, s));                              // джойстик — плавная скорость
+  const move = fwd.multiplyScalar(f).add(right.multiplyScalar(s)).normalize().multiplyScalar(mag);
+  const dist = SPEED * dt;
+  for (const axis of [new THREE.Vector3(move.x, 0, 0), new THREE.Vector3(0, 0, move.z)]) {   // скольжение вдоль стен
+    const len = axis.length(); if (len < 1e-4) continue;
+    const d = axis.clone().normalize();
+    if (!blocked(camera.position, d, dist * len)) camera.position.addScaledVector(d, dist * len);
+  }
+}
+
+// ── цикл ───────────────────────────────────────────────
+const clock = new THREE.Clock();
+const lastView = new THREE.Matrix4(), lastProj = new THREE.Matrix4();
+renderer.setAnimationLoop(() => {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (mode === 'walk' && (walk.isLocked || TOUCH)) { stepEye(dt); stepWalk(dt); }
+  if (orbit.enabled) orbit.update();
+  camera.updateMatrixWorld();
+  const moved = !camera.matrixWorld.equals(lastView) || !camera.projectionMatrix.equals(lastProj);
+  if (moved) { lastView.copy(camera.matrixWorld); lastProj.copy(camera.projectionMatrix); hoverDirty = true; viewDirty = true; }
+  saveViewSoon();
+  updateHover();
+  if (!moved && !needsRender) return;                      // ничего не изменилось — прошлый кадр остаётся на экране
+  needsRender = false;
+  updateMirrorSight();
+  if (landscapeShown) {                                    // сначала улица своей камерой (до 70 км), потом квартира поверх
+    farCam.copy(camera); farCam.near = 1; farCam.far = 70000; farCam.updateProjectionMatrix();
+    const bg = scene.background; scene.background = null;  // фон-цвет квартиры стёр бы улицу
+    renderer.autoClear = false; renderer.clear();
+    renderer.render(outdoor, farCam);
+    renderer.clearDepth();
+    renderer.render(scene, camera);
+    renderer.autoClear = true; scene.background = bg;
+  } else renderer.render(scene, camera);
+});
+// ── режим и вид запоминаются в браузере: при следующем открытии — там же, где ушли ──
+// apt205.view = {mode, p: [x,y,z], q: [x,y,z,w] (Ходить) | t: [x,y,z] (цель обзора)}; в «Ходить» y — уровень глаз стоя (без приседания)
+const VIEW_KEY = 'apt205.view';
+let viewReady = false, viewDirty = false, viewSavedAt = 0;
+function loadView() {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY));
+    return v && ['orbit', 'top', 'walk'].includes(v.mode) && v.p?.length === 3 ? v : null;
+  } catch (e) { return null; }
+}
+function restoreView(v) {
+  camera.position.fromArray(v.p);
+  if (v.mode === 'walk') { if (v.q?.length === 4) camera.quaternion.fromArray(v.q); eye = EYE; }
+  else { if (v.t?.length === 3) orbit.target.fromArray(v.t); camera.lookAt(orbit.target); orbit.update(); }
+}
+function saveView() {
+  viewDirty = false; viewSavedAt = performance.now();
+  const v = { mode, p: camera.position.toArray().map((x) => +x.toFixed(3)) };
+  if (mode === 'walk') { v.p[1] = +(camera.position.y - eye + EYE).toFixed(3); v.q = camera.quaternion.toArray().map((x) => +x.toFixed(4)); }
+  else v.t = orbit.target.toArray().map((x) => +x.toFixed(3));
+  try { localStorage.setItem(VIEW_KEY, JSON.stringify(v)); } catch (e) {}
+}
+function saveViewSoon() { if (viewReady && viewDirty && performance.now() - viewSavedAt > 500) saveView(); }   // не чаще 2 раз в секунду
+addEventListener('pagehide', () => { if (viewReady) saveView(); });
+
+// в режимах обзора сдвигаем картинку вправо, чтобы модель не пряталась под панелью
+function frame() {
+  const W = window.innerWidth, H = window.innerHeight;
+  camera.aspect = W / H;
+  if (mode !== 'walk' && W > 640) camera.setViewOffset(W, H, -135, 0, W, H); else camera.clearViewOffset();
+  camera.updateProjectionMatrix();
+  renderer.setSize(W, H);
+  invalidate();
+}
+addEventListener('resize', frame);

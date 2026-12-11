@@ -6,11 +6,14 @@
 #   color      — цвет (hex)
 #   texture    — путь к картинке (от корня проекта), бесшовная
 #   texture_size_mm — какой размер в реальности покрывает картинка [ширина, высота]
+#   texture_origin_mm — картинка один раз, не плиткой: где её левый нижний угол [x или y по горизонтали, z] (мм; экран ТВ)
 #   tile_mm    — размер одной плитки [длина, высота] (справочно, src отдельно)
 #   roughness  — 0 глянец … 1 матовый
 #   metallic   — 0 … 1 (зеркало / металл)
 #   alpha      — прозрачность (стекло)
 #   emission   — свечение (hex), emission_strength — его сила (по умолчанию 1): светящиеся детали (лента подсветки)
+#   emission_texture: true — светится сама картинка texture (включённый экран ТВ), сила emission_strength;
+#                    поверхность при этом — цвет color (тёмное стекло экрана), картинка в цвет не идёт
 #
 # assign: что → материал. Более конкретный ключ важнее общего.
 #   wall_faces.<room>  — стороны стен, обращённые в помещение <room> (напр. wall_faces.WC1)
@@ -88,6 +91,11 @@ materials:
   rod_chrome:       {color: "#C9CBCD", metallic: 1.0, roughness: 0.25, src: assumed}   # штанга для плечиков в шкафу CAB1 — хром (условно)
   tv_black:         {color: "#141416", roughness: 0.5, src: user}       # телевизор 55" — чёрный корпус
   tv_screen:        {color: "#07080A", roughness: 0.08, src: assumed}   # экран (выключен), глянцевый
+  # экран включён: картинка (scripts/15_tv_picture.py) растянута на весь экран — у 55" и 75" свои размер и угол
+  tv_screen_on_55:  {color: "#07080A", roughness: 0.08, texture: textures/tv_screen_on.png, texture_size_mm: [1218, 685],
+                     texture_origin_mm: [3676, 715], emission_texture: true, emission_strength: 1.0, src: generated}
+  tv_screen_on_75:  {color: "#07080A", roughness: 0.08, texture: textures/tv_screen_on.png, texture_size_mm: [1660, 934],
+                     texture_origin_mm: [3485, 590], emission_texture: true, emission_strength: 1.0, src: generated}
   washer_white:     {color: "#F2F2F0", roughness: 0.3, src: assumed}    # стиральная машина Bosch WGG244ZCGR — белая
   washer_glass:     {color: "#2A2F35", roughness: 0.05, src: assumed}   # стекло люка (тёмное, условно)
   dishwasher_steel: {color: "#B8BBBE", roughness: 0.3, src: assumed}    # посудомойка DW1 — нержавейка (корпус, внутренняя дверь)

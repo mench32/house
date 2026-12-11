@@ -6,7 +6,7 @@ from ezdxf import units
 from ezdxf.enums import TextEntityAlignment, MTextEntityAlignment
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.ops import substring
-from .model import Model, walls_by_type, wall_frame_at, in_default_variant, ROOT
+from .model import Model, walls_by_type, wall_frame_at, in_default_variant, option_defaults, ROOT
 
 LAYERS = {  # name: (ACI colour, linetype, lineweight 1/100 mm, description)
     "A-WALL-EXT":   (1, "CONTINUOUS", 50, "Наружные стены"),
@@ -120,10 +120,11 @@ def export_dxf(m: Model, path: pathlib.Path, with_scan=False):
         if not upper: msp.add_line((x0, y1), (x1, y0), dxfattribs={"layer": "A-FURN-BUILT"})
 
     # free-standing furniture: outline of every part
+    defs = option_defaults(m.furniture + m.appliances)
     for items, layer in ((m.furniture, "A-FURN"), (m.appliances, "A-EQPM")):
         for f in items:
             for part in f.get("parts", []):
-                if not in_default_variant(f, part): continue           # другой вариант (галочка в просмотрщике)
+                if not in_default_variant(f, part, defs): continue           # другой вариант (галочка в просмотрщике)
                 if "outline" in part:                                  # деталь по линии (path) — её контур
                     msp.add_lwpolyline([tuple(p) for p in part["outline"]], close=True, dxfattribs={"layer": layer})
                     continue

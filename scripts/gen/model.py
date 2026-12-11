@@ -356,6 +356,25 @@ def load_model() -> Model:
             if shape.intersection(wall_union).area > 100:
                 errors.append(f"мебель {fid}/{part.get('name')}: пересекается со стеной")
 
+    for f in (fu.get("furniture", []) or []) + (ap.get("appliances", []) or []):   # need — условие на другие переключатели
+        own = (f.get("option") or {}).get("id") if isinstance(f.get("option"), dict) else None
+        for part in f.get("parts", []):
+            nd = part.get("need")
+            if nd is None: continue
+            where = f"мебель {f.get('id')}/{part.get('name')}: need"
+            if not (isinstance(nd, dict) and nd):
+                errors.append(f"{where} = {{id переключателя: вариант | [варианты] | true|false}}"); continue
+            for oid, w in nd.items():
+                opt = seen_opts.get(oid, (None, None))[1]
+                if opt is None or oid == own:
+                    errors.append(f"{where}: {oid} — не переключатель другого предмета (свой — через when)"); continue
+                ids = [c.get("id") for c in opt["choices"]] if "choices" in opt else None
+                ws = [w] if isinstance(w, str) else w
+                ok = isinstance(w, bool) if ids is None else (
+                    isinstance(ws, list) and ws and all(x in ids for x in ws))
+                if not ok:
+                    errors.append(f"{where}: {oid} — {'true|false' if ids is None else 'вариант из ' + str(ids)}")
+
     for O in openings.values():                      # leaf_stop ссылается на переключатель-выбор мебели (40/45)
         ls = O.leaf_stop
         if ls is None: continue
@@ -509,11 +528,31 @@ def part_when(part: dict):
     return [w] if isinstance(w, str) else w
 
 
-def in_default_variant(item: dict, part: dict) -> bool:
+def option_defaults(items: list) -> dict:
+    """option id → its default (choice id or bool) over all furniture/appliance items."""
+    return {f["option"]["id"]: (f["option"]["default"] if "choices" in f["option"] else bool(f["option"].get("default", False)))
+            for f in items if isinstance(f.get("option"), dict) and f["option"].get("id")}
+
+
+def need_ok(need: dict, values: dict) -> bool:
+    """Part's `need` {option id: choice id | [ids] | true|false} holds for the option values `values`."""
+    for oid, w in (need or {}).items():
+        v = values.get(oid)
+        if isinstance(w, bool):
+            if bool(v) != w: return False
+        elif v not in ([w] if isinstance(w, str) else w):
+            return False
+    return True
+
+
+def in_default_variant(item: dict, part: dict, defaults: dict = None) -> bool:
     """Part shown in the default variant of its item (option.default); parts without `when` are always shown.
     Checkbox option: when true|false == default. Choice option (choices): default ∈ when (id or list of ids).
-    Door parts (door + state): shown by default only closed."""
+    Door parts (door + state): shown by default only closed.
+    need — extra condition on other options (defaults: option_defaults of all items; None — need not checked)."""
     if part.get("state") == "open":
+        return False
+    if defaults is not None and not need_ok(part.get("need"), defaults):
         return False
     if "when" not in part:
         return True

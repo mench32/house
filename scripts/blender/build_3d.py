@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "54"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "56"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -119,7 +119,10 @@ PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]
 
 def _material(name, spec, variant=None):
     """(Re)build a Principled material. Textured materials get world-scale box mapping:
-    variant 'floor' → texture spans X/Y, variant 'wall' → texture spans horizontal/Z."""
+    variant 'floor' → texture spans X/Y, variant 'wall' → texture spans horizontal/Z.
+    texture_origin_mm [u, v] — world position (mm) of the image's lower-left corner on the face (a picture shown once,
+    e.g. a TV screen: texture_size_mm = screen size); emission_texture: true — the picture itself glows
+    (Emission Color ← image, strength emission_strength)."""
     m = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     m.use_nodes = True
     nt = m.node_tree; nt.nodes.clear()
@@ -141,11 +144,20 @@ def _material(name, spec, variant=None):
         W, H = [v / 1000 for v in spec.get("texture_size_mm", [1000, 1000])]
         tc = nt.nodes.new("ShaderNodeTexCoord"); mp = nt.nodes.new("ShaderNodeMapping")
         mp.inputs["Scale"].default_value = (1 / W, 1 / H, 1)     # UVs are in metres (see _world_uv)
+        if spec.get("texture_origin_mm"):                        # picture placed once: its corner at this point
+            u0, v0 = [v / 1000 for v in spec["texture_origin_mm"]]
+            mp.inputs["Location"].default_value = (-u0 / W, -v0 / H, 0)
         img = nt.nodes.new("ShaderNodeTexImage")
         img.image = bpy.data.images.load(str(PROJECT_ROOT / tex), check_existing=True); img.image.reload()
         img.interpolation = "Cubic"
         nt.links.new(tc.outputs["UV"], mp.inputs["Vector"]); nt.links.new(mp.outputs[0], img.inputs["Vector"])
-        nt.links.new(img.outputs["Color"], bsdf.inputs["Base Color"])
+        if spec.get("texture_origin_mm"):
+            img.extension = "EXTEND"                              # no repeats past the edge
+        if spec.get("emission_texture"):                          # glowing picture (TV screen switched on): the surface
+            nt.links.new(img.outputs["Color"], bsdf.inputs["Emission Color"])   # stays dark glass (color), the picture glows
+            bsdf.inputs["Emission Strength"].default_value = spec.get("emission_strength", 1.0)
+        else:
+            nt.links.new(img.outputs["Color"], bsdf.inputs["Base Color"])
     m.diffuse_color = rgba               # Workbench / viewport solid colour
     return m
 
@@ -906,9 +918,28 @@ def louvered(name, rect, z0, z1, lv, coll, props=None):
     return _finish_obj(name, bm, coll, props)
 
 
-def in_default_variant(item, part):
+def option_defaults():
+    """Как scripts/gen/model.py:option_defaults: id переключателя → его значение по умолчанию (мебель + техника)."""
+    return {f["option"]["id"]: (f["option"]["default"] if "choices" in f["option"] else bool(f["option"].get("default", False)))
+            for f in (G.get("furniture") or []) + (G.get("appliances") or []) if isinstance(f.get("option"), dict)}
+
+
+def need_ok(need, values):
+    """Как scripts/gen/model.py:need_ok: условие need {id переключателя: вариант | [варианты] | true|false} выполнено."""
+    for oid, w in (need or {}).items():
+        v = values.get(oid)
+        if isinstance(w, bool):
+            if bool(v) != w: return False
+        elif v not in ([w] if isinstance(w, str) else w):
+            return False
+    return True
+
+
+def in_default_variant(item, part, defaults=None):
     """Как scripts/gen/model.py:in_default_variant (тут без shapely): деталь видна в варианте по умолчанию."""
     if part.get("state") == "open":                     # дверца: по умолчанию закрыта
+        return False
+    if defaults is not None and not need_ok(part.get("need"), defaults):   # условие на другие переключатели
         return False
     if "when" not in part:
         return True
@@ -919,9 +950,9 @@ def in_default_variant(item, part):
     return bool(part["when"]) == bool(opt.get("default", False))
 
 
-def follow_anchor(data, ids):
+def follow_anchor(data, ids, defaults=None):
     """Восточный край (max x, мм) деталей предметов ids в вариантах по умолчанию — от него отсчитана позиция в YAML."""
-    return max(p["rect"][2] for g in data if g["id"] in ids for p in g.get("parts", []) if in_default_variant(g, p))
+    return max(p["rect"][2] for g in data if g["id"] in ids for p in g.get("parts", []) if in_default_variant(g, p, defaults))
 
 
 def profiled(name, rect, pts, coll, props=None):
@@ -986,8 +1017,9 @@ def tilt(ob, rect, z0, tl):
 
 def build_furniture(root, data, group="Мебель"):
     coll = get_coll(group, root)
+    defaults = option_defaults()
     for f in data:
-        follow = {"follow": ",".join(f["follow"]), "follow_anchor": follow_anchor(data, f["follow"])} if f.get("follow") else {}
+        follow = {"follow": ",".join(f["follow"]), "follow_anchor": follow_anchor(data, f["follow"], defaults)} if f.get("follow") else {}
         for k, part in enumerate(f.get("parts", [])):
             if part.get("path_pts") and part.get("drape"):     # ткань по линии (шторы с загибом)
                 make = lambda n, o, h, a, b, c, p, d=part["drape"], pp=part["path_pts"], w=part["path"]["width"]: \
@@ -1027,6 +1059,9 @@ def build_furniture(root, data, group="Мебель"):
                 props.update(noclick=1)
             if opt and "choices" not in opt and part.get("click") is True:   # клик по этой детали — галочка (выключатель)
                 props.update(click_option=opt["id"])
+            if part.get("need"):           # условие на другие переключатели: «id=вариант,вариант;id=1» (галочка: 1 | 0)
+                props.update(need=";".join(f"{k}=" + (str(int(w)) if isinstance(w, bool) else ",".join([w] if isinstance(w, str) else w))
+                                           for k, w in part["need"].items()))
             if part.get("light"):          # светящаяся деталь (лента): просмотрщик ставит свет вниз / вверх по её длине
                 props.update(light_dir=part["light"])
             if part.get("door"):           # дверца: клик в просмотрщике открывает / закрывает (ключ «CAB1:right»)
@@ -1041,7 +1076,7 @@ def build_furniture(root, data, group="Мебель"):
                 grain_uv(ob, part["rect"], part["z0"], part["z1"], part["grain"])
             if part.get("tilt"):           # наклон: поворот вокруг горизонтальной оси через центр низа детали
                 tilt(ob, part["rect"], part["z0"], part["tilt"])
-            if not in_default_variant(f, part):
+            if not in_default_variant(f, part, defaults):
                 ob.hide_render = True; ob.hide_set(True)   # не вариант по умолчанию → не в рендерах (в .glb уходит)
 
 

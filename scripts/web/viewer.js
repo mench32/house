@@ -74,10 +74,17 @@ let center = new THREE.Vector3(), size = 10, mode = 'orbit';
 
 // userData лежит на узле; у стен с двумя материалами меш — дочерний объект узла
 const dataOf = (o) => (o.userData && o.userData.kind) ? o.userData : (o.parent ? o.parent.userData : {});
+// need — условие на другие переключатели: «id=вариант,вариант;id=1» → [[id, [значения]]]
+const needOf = (u) => u.need ? String(u.need).split(';').map((t) => { const [k, v] = t.split('='); return [k, v.split(',')]; }) : [];
+const needOk = (u) => needOf(u).every(([k, vs]) => {
+  const opt = options.get(k); if (!opt) return true;
+  return opt.choices ? vs.includes(opt.value) : opt.value === (vs[0] === '1');
+});
 // деталь подходит к текущему состоянию своей галочки-варианта (без варианта — всегда)
 const variantOk = (o) => {
   const u = dataOf(o), opt = u.option && options.get(u.option);
   if (u.state_key && doors.has(u.state_key) && doors.get(u.state_key).state !== u.state) return false;   // другое положение двери
+  if (!needOk(u)) return false;                            // другой переключатель (размер телевизора)
   if (!opt) return true;
   return opt.choices ? String(u.when).split(',').includes(opt.value) : opt.value === !!u.when;
 };
@@ -114,6 +121,10 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
       const box = new THREE.Box3().setFromObject(o);
       rooms.push({ id: u.id, name: u.name || u.id, area: u.area_m2, outdoor: u.id && u.id.startsWith('VER'), box, mesh: o });
     }
+  });
+  root.traverse((o) => {                                   // need: деталь пересчитывается и при смене чужого переключателя
+    if (!o.isMesh) return;
+    for (const [k] of needOf(dataOf(o))) if (options.has(k) && !options.get(k).parts.includes(o)) options.get(k).parts.push(o);
   });
   // модель неподвижна: матрицы деталей не пересчитываются каждый кадр (едущие предметы — updateFollow сам вызывает updateMatrix)
   root.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
@@ -729,8 +740,8 @@ function setMode(m) {
     orbit.enabled = false;
     const r = rooms.find((x) => x.name.startsWith('Гостиная')) || rooms[0];
     if (!walk.isLocked) placeIn(r);
-    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатели на кухне — подсветка'; }
-    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — присесть · пробел — вытянуться · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть, по выключателям на кухне — подсветка · Esc — выйти';
+    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатели на кухне — подсветка, на экран телевизора — включить'; }
+    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — присесть · пробел — вытянуться · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть, по выключателям на кухне — подсветка, по экрану телевизора — включить · Esc — выйти';
     return;
   }
   joyReset();
@@ -740,8 +751,8 @@ function setMode(m) {
   if (m === 'top') camera.position.set(center.x, center.y + size * 1.15, center.z + 0.001);
   else camera.position.set(center.x - size * 0.55, center.y + size * 0.75, center.z + size * 0.7);
   camera.lookAt(center); orbit.update();
-  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатель — подсветка'
-                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери, шкафу, столу, кушетке, шторам — открыть/закрыть, по выключателю — подсветка';
+  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатель — подсветка, на экран телевизора — включить'
+                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери, шкафу, столу, кушетке, шторам — открыть/закрыть, по выключателю — подсветка, по экрану телевизора — включить';
 }
 function hidePanelOnPhone() { if (innerWidth <= 640) document.getElementById('ui').classList.add('hidden'); }
 
