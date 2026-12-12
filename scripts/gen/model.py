@@ -89,6 +89,8 @@ def load_model() -> Model:
             expand_slats(f, errors)
         if "seats" in f:
             expand_seats(f, errors)
+        if "panels" in f:
+            expand_panels(f, errors)
 
     walls = {}
     for w in shell.get("walls", []):
@@ -275,6 +277,20 @@ def load_model() -> Model:
             errors.append(f"мебель {fid}: option должен быть {{id, label, default: true|false}} или с choices")
         if isinstance(opt, dict) and not isinstance(opt.get("click", True), bool):
             errors.append(f"мебель {fid}: option.click должен быть true|false")
+        ops = f.get("options")               # несколько переключателей-выборов у предмета; детали — через need
+        if ops is not None:
+            if not isinstance(ops, list) or not ops:
+                errors.append(f"мебель {fid}: options = [{{id, label, default, choices: [{{id, label}}, …]}}, …]"); ops = []
+            for o in ops:
+                cids = [c.get("id") for c in o["choices"] if isinstance(c, dict)] \
+                    if isinstance(o, dict) and isinstance(o.get("choices"), list) else []
+                if not (isinstance(o, dict) and o.get("id") and len(cids) >= 2 and all(isinstance(c, str) and c for c in cids)
+                        and len(set(cids)) == len(cids) and o.get("default") in cids):
+                    errors.append(f"мебель {fid}: options/{(o or {}).get('id') if isinstance(o, dict) else o} = {{id, label, "
+                                  f"default: id одного из choices, choices: [{{id: строка, label}}, …] (≥2, id разные)}}"); continue
+                if (opt or {}).get("id") == o["id"] or o["id"] in seen_opts:
+                    errors.append(f"мебель {fid}: options/{o['id']} — такой переключатель уже есть"); continue
+                seen_opts[o["id"]] = (fid, o)
         leaves = {}                                  # дверца → её положения: нужны оба (closed и open)
         for part in f.get("parts", []):
             if isinstance(part.get("door"), str):
@@ -357,7 +373,7 @@ def load_model() -> Model:
                 errors.append(f"мебель {fid}/{part.get('name')}: пересекается со стеной")
 
     for f in (fu.get("furniture", []) or []) + (ap.get("appliances", []) or []):   # need — условие на другие переключатели
-        own = (f.get("option") or {}).get("id") if isinstance(f.get("option"), dict) else None
+        own = (f.get("option") or {}).get("id") if isinstance(f.get("option"), dict) else None   # свой option — через when
         for part in f.get("parts", []):
             nd = part.get("need")
             if nd is None: continue
@@ -384,10 +400,27 @@ def load_model() -> Model:
             errors.append(f"проём {O.id}: leaf_stop.option — переключатель-выбор мебели, when — часть его вариантов"
                           f"{' ' + str(ids) if ids else ''}")
 
+    # блоки (балки, короба): контур + высоты; drop — свисает от потолка → z0/z1 (от пола квартиры, мм)
+    ceil = proj["heights"]["ceiling"]["value"]
+    blocks = []
+    for b in shell.get("blocks") or []:
+        bid = b.get("id")
+        pts = b.get("points") or []
+        if len(pts) < 3: errors.append(f"блок {bid}: нужно минимум 3 точки контура"); continue
+        if not Polygon(pts).is_valid or Polygon(pts).area <= 0:
+            errors.append(f"блок {bid}: контур points самопересекается или нулевой площади"); continue
+        if "drop" in b:
+            z0, z1 = ceil - b["drop"], ceil
+        else:
+            z0, z1 = b.get("z0"), b.get("z1", ceil)
+        if not all(isinstance(v, (int, float)) for v in (z0, z1)) or not 0 <= z0 < z1 <= ceil:
+            errors.append(f"блок {bid}: высоты z0 {z0} … z1 {z1} — нужно 0 ≤ z0 < z1 ≤ потолок {ceil}"); continue
+        blocks.append({**b, "z0": z0, "z1": z1, "assumed": b.get("assumed", [])})
+
     if errors:
         raise ModelError("Ошибки в данных модели:\n  - " + "\n  - ".join(errors))
 
-    return Model(proj, walls, openings, rooms, shell.get("blocks", []), fin,
+    return Model(proj, walls, openings, rooms, blocks, fin,
                  bi.get("builtin", []), fu.get("furniture", []), ap.get("appliances", []) or [],
                  {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5, "appliances": p6},
                  bi.get("skirting"))
@@ -428,6 +461,72 @@ def expand_slats(f: dict, errors: list) -> None:
             if "when" in ln:
                 part["when"] = ln["when"]
             parts.append(part)
+    f["parts"] = parts
+
+
+def expand_panels(f: dict, errors: list) -> None:
+    """Накладная панель (зеркало) с рамкой, края которой задают переключатели предмета (поле panels) → детали.
+    panels: [{name, rect: [x0, y0, x1, y1] — панель на всю возможную площадь (тонкая сторона — толщина),
+              material, z0, z1 — высота низа / верха от пола, inset — отступ с каждой стороны по ширине (по умолчанию 0),
+              frame?: {name?, width, depth, face: n|s|e|w — наружная сторона, material}}].
+    z0, z1, inset — число (мм) или id переключателя из options предмета: тогда id его вариантов — мм ("450").
+    Для каждого сочетания вариантов — своя панель и 4 планки рамки с need {переключатель: вариант}."""
+    fid = f.get("id")
+    ops = {o.get("id"): o for o in (f.get("options") or []) if isinstance(o, dict)}
+    parts = list(f.get("parts", []) or [])
+    side_name = {"w": "запад", "e": "восток", "s": "юг", "n": "север"}
+    for pn in f["panels"] or []:
+        where = f"мебель {fid}: panels/{(pn or {}).get('name') if isinstance(pn, dict) else pn}"
+        r = (pn or {}).get("rect") if isinstance(pn, dict) else None
+        if not (isinstance(r, list) and len(r) == 4 and all(isinstance(v, (int, float)) for v in r)
+                and r[2] > r[0] and r[3] > r[1] and pn.get("name") and pn.get("material")):
+            errors.append(f"{where} = {{name, rect: [x0, y0, x1, y1], material, z0, z1, inset?, frame?}}"); continue
+        thin = "y" if (r[3] - r[1]) < (r[2] - r[0]) else "x"       # толщина панели; ширина — по другой оси
+        keys, values = [], []                                       # переключатели панели и их варианты (мм)
+        fixed = {}
+        for k in ("z0", "z1", "inset"):
+            v = pn.get(k, 0 if k == "inset" else None)
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                fixed[k] = v
+            elif isinstance(v, str) and v in ops:
+                try:
+                    mm = [float(c["id"]) for c in ops[v]["choices"]]
+                except (KeyError, TypeError, ValueError):
+                    errors.append(f"{where}: {k}: {v} — id вариантов переключателя должны быть числами (мм)"); break
+                keys.append((k, v)); values.append([(c["id"], m) for c, m in zip(ops[v]["choices"], mm)])
+            else:
+                errors.append(f"{where}: {k} — число (мм) или id переключателя из options предмета"); break
+        else:
+            fr = pn.get("frame")
+            if fr is not None and not (isinstance(fr, dict) and fr.get("face") in DIRS and fr.get("material")
+                                       and all(isinstance(fr.get(c), (int, float)) and fr[c] > 0 for c in ("width", "depth"))
+                                       and (fr["face"] in ("n", "s")) == (thin == "y")):
+                errors.append(f"{where}: frame = {{width > 0, depth > 0, face: n|s|e|w (поперёк толщины), material}}"); continue
+            a0, a1 = (r[0], r[2]) if thin == "y" else (r[1], r[3])       # ширина панели вдоль стены
+            t0, t1 = (r[1], r[3]) if thin == "y" else (r[0], r[2])       # толщина
+            combos = [[]]
+            for vs in values:
+                combos = [c + [v] for c in combos for v in vs]
+            for combo in combos:
+                val = dict(fixed, **{k: m for (k, _), (_, m) in zip(keys, combo)})
+                need = {oid: cid for (_, oid), (cid, _) in zip(keys, combo)}
+                sfx = "".join(f"_{cid}" for cid, _ in combo)
+                z0, z1, b0, b1 = val["z0"], val["z1"], a0 + val["inset"], a1 - val["inset"]
+                w = fr["width"] if fr else 0
+                if not (z1 - z0 > 2 * w and b1 - b0 > 2 * w and val["inset"] >= 0):
+                    errors.append(f"{where}: при {need or 'размерах'} панель пустая (низ {z0:g}, верх {z1:g}, отступ {val['inset']:g})"); continue
+                plan = (lambda u0, u1, v0, v1: [u0, v0, u1, v1]) if thin == "y" else (lambda u0, u1, v0, v1: [v0, u0, v1, u1])
+                extra = {"need": dict(need)} if need else {}
+                parts.append({"name": pn["name"] + sfx, "rect": plan(b0, b1, t0, t1), "z0": z0, "z1": z1,
+                              "material": pn["material"], **extra})
+                if not fr: continue
+                f0, f1 = (t0 - fr["depth"], t0) if fr["face"] in ("s", "w") else (t1, t1 + fr["depth"])
+                lo, hi = ("w", "e") if thin == "y" else ("s", "n")
+                fn = fr.get("name", "Рамка_" + pn["name"])
+                for nm, u0, u1, v0, v1 in ((side_name[lo], b0, b0 + w, z0, z1), (side_name[hi], b1 - w, b1, z0, z1),
+                                           ("верх", b0 + w, b1 - w, z1 - w, z1), ("низ", b0 + w, b1 - w, z0, z0 + w)):
+                    parts.append({"name": f"{fn}_{nm}{sfx}", "rect": plan(u0, u1, f0, f1), "z0": v0, "z1": v1,
+                                  "material": fr["material"], **({"need": dict(need)} if need else {})})
     f["parts"] = parts
 
 
@@ -529,9 +628,13 @@ def part_when(part: dict):
 
 
 def option_defaults(items: list) -> dict:
-    """option id → its default (choice id or bool) over all furniture/appliance items."""
-    return {f["option"]["id"]: (f["option"]["default"] if "choices" in f["option"] else bool(f["option"].get("default", False)))
-            for f in items if isinstance(f.get("option"), dict) and f["option"].get("id")}
+    """option id → its default (choice id or bool) over all furniture/appliance items (option and options list)."""
+    res = {f["option"]["id"]: (f["option"]["default"] if "choices" in f["option"] else bool(f["option"].get("default", False)))
+           for f in items if isinstance(f.get("option"), dict) and f["option"].get("id")}
+    for f in items:
+        for o in f.get("options") or []:
+            res[o["id"]] = o["default"]
+    return res
 
 
 def need_ok(need: dict, values: dict) -> bool:

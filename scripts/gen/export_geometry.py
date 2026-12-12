@@ -146,7 +146,7 @@ def export_geometry(m: Model, path: pathlib.Path):
                    "floor_z": floor + r.floor, "ceiling_z": None if r.outdoor else floor + over.get(r.id, ceil),
                    "polygons": _rings(r.poly)} for r in m.rooms.values()],
         "roofs": _roofs(m, floor + ceil, H.get("balcony_roof", {}).get("value", 200)),
-        "blocks": m.blocks,
+        "blocks": [{**b, "z0": floor + b["z0"], "z1": floor + b["z1"]} for b in m.blocks],
         "assumed": {k: v.get("src") == "assumed" for k, v in H.items() if isinstance(v, dict) and "src" in v},
     }
     openings = []

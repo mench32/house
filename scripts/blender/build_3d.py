@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "56"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "58"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -321,6 +321,9 @@ def build_shell(root, data):
         for k, p in enumerate(rf["polygons"]):
             prism(f"Крыша_{rf['room']}" + (f".{k + 1}" if k else ""), p["outer"], p["holes"], rf["z0"], rf["z1"], cc,
                   {"kind": "ceiling", "id": rf["room"], "name": rf["name"], "roof": True})
+    for b in data.get("blocks", []):     # beams / boxes under the ceiling: same group and material as the ceiling
+        prism(f"Балка_{b['id']}", b["points"], [], b["z0"], b["z1"], cc,
+              {"kind": "ceiling", "id": b["id"], "name": b.get("desc", b["id"]), "src": b.get("src", "")})
 
 
 def obox(name, o, u0, u1, v0, v1, z0, z1, coll, props):
@@ -920,8 +923,13 @@ def louvered(name, rect, z0, z1, lv, coll, props=None):
 
 def option_defaults():
     """Как scripts/gen/model.py:option_defaults: id переключателя → его значение по умолчанию (мебель + техника)."""
-    return {f["option"]["id"]: (f["option"]["default"] if "choices" in f["option"] else bool(f["option"].get("default", False)))
-            for f in (G.get("furniture") or []) + (G.get("appliances") or []) if isinstance(f.get("option"), dict)}
+    items = (G.get("furniture") or []) + (G.get("appliances") or [])
+    res = {f["option"]["id"]: (f["option"]["default"] if "choices" in f["option"] else bool(f["option"].get("default", False)))
+           for f in items if isinstance(f.get("option"), dict)}
+    for f in items:                                     # несколько переключателей у предмета (options)
+        for o in f.get("options") or []:
+            res[o["id"]] = o["default"]
+    return res
 
 
 def need_ok(need, values):
@@ -1062,6 +1070,13 @@ def build_furniture(root, data, group="Мебель"):
             if part.get("need"):           # условие на другие переключатели: «id=вариант,вариант;id=1» (галочка: 1 | 0)
                 props.update(need=";".join(f"{k}=" + (str(int(w)) if isinstance(w, bool) else ",".join([w] if isinstance(w, str) else w))
                                            for k, w in part["need"].items()))
+                # свои переключатели предмета (options), от которых зависит деталь: описание для просмотрщика —
+                # «id~подпись~по умолчанию~id=подпись|id=подпись» через «;»
+                own = [o for o in f.get("options") or [] if o["id"] in part["need"]]
+                if own:
+                    props.update(options_meta=";".join(
+                        "~".join((o["id"], o.get("label", o["id"]), o["default"],
+                                  "|".join(f"{c['id']}={c.get('label', c['id'])}" for c in o["choices"]))) for o in own))
             if part.get("light"):          # светящаяся деталь (лента): просмотрщик ставит свет вниз / вверх по её длине
                 props.update(light_dir=part["light"])
             if part.get("door"):           # дверца: клик в просмотрщике открывает / закрывает (ключ «CAB1:right»)

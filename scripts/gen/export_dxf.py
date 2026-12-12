@@ -17,6 +17,7 @@ LAYERS = {  # name: (ACI colour, linetype, lineweight 1/100 mm, description)
     "A-GLAZ":       (4, "CONTINUOUS", 25, "Окна и раздвижные двери"),
     "A-OPEN":       (3, "DASHED", 13, "Контуры проёмов"),
     "A-RAIL":       (40, "CONTINUOUS", 25, "Ограждения балконов"),
+    "A-BEAM":       (2, "DASHED", 25, "Балки и короба под потолком (над разрезом)"),
     "A-FURN-BUILT": (32, "CONTINUOUS", 25, "Встроенная мебель (шкафы, кухня)"),
     "A-FURN":       (34, "CONTINUOUS", 18, "Мебель (отдельностоящая)"),
     "A-EQPM":       (150, "CONTINUOUS", 18, "Бытовая техника"),
@@ -82,6 +83,12 @@ def export_dxf(m: Model, path: pathlib.Path, with_scan=False):
     # walls (plan view, openings cut)
     for t, g in walls_by_type(m, cut=True).items():
         _add_poly(msp, g, WALL_LAYER[t], hatch=(t != "railing"))
+
+    # blocks (beams, boxes under the ceiling): dashed outline + id
+    for b in m.blocks:
+        msp.add_lwpolyline([tuple(p) for p in b["points"]], close=True, dxfattribs={"layer": "A-BEAM", "ltscale": 10})
+        xs = [p[0] for p in b["points"]]; ys = [p[1] for p in b["points"]]
+        _text(msp, f'{b["id"]} низ {b["z0"]:.0f}', ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2), 80, "A-BEAM")
 
     # openings
     for o in m.openings.values():

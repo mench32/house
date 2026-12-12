@@ -107,6 +107,11 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
       options.get(u.option).parts.push(o);
       if (u.kind === 'furniture' && !u.option_choices && !u.soft && !u.noclick) itemOption.set(u.id, u.option);   // клик по предмету — его галочка
     }
+    // несколько переключателей у предмета (options): «id~подпись~по умолчанию~id=подпись|…» через «;»; деталь — через need
+    if (u.options_meta) for (const t of String(u.options_meta).split(';')) {
+      const [id, label, dflt, ch] = t.split('~');
+      if (!options.has(id)) options.set(id, { label, choices: ch.split('|').map((c) => c.split('=')), parts: [], value: dflt });
+    }
     if ((u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) && !u.soft) colliders.push(o);   // soft — шторы: сквозь них можно пройти
     o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass' && !(o.material && o.material.transparent); o.receiveShadow = true;
     if (u.kind === 'railing_glass' && o.material) { o.material.transparent = true; o.material.depthWrite = false; o.renderOrder = 2; }
@@ -295,6 +300,7 @@ function updateMirrorSight() {                             // live = из кам
   if (!reflectors.length) return;
   const ws = mirrorWalls.filter(shown), from = camera.position, d = new THREE.Vector3();
   for (const R of reflectors) {
+    if (!R.ref.visible) { R.live = false; continue; }      // другой вариант зеркала — не считаем
     R.live = !ws.length || R.pts.some((p) => {
       d.subVectors(p, from); const dist = d.length(); if (dist < 1e-3) return true;
       sightRay.set(from, d.divideScalar(dist)); sightRay.far = dist;
@@ -334,6 +340,10 @@ function buildMirrors(root) {
     const update = ref.onBeforeRender;
     ref.onBeforeRender = (...a) => { if (R.live) update.apply(ref, a); };
     reflectors.push(R);
+    // варианты зеркала (переключатели): отражение видно вместе со своей деталью
+    ref.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(ref);
+    for (const k of [ref.userData.option, ...needOf(ref.userData).map(([k]) => k)])
+      if (k && options.has(k)) options.get(k).parts.push(ref);
     // сама панель тоже зеркальная (запасной вариант, если живое отражение не поддерживается браузером)
     m.material = new THREE.MeshStandardMaterial({ color: 0xc3ccd2, metalness: 0.15, roughness: 0.12, envMap: mirrorEnv, envMapIntensity: 1.2 });
     scene.add(ref);                                          // мировые координаты; галочка слоя скрывает через groups
