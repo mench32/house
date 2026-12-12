@@ -23,7 +23,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "58"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "59"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -224,6 +224,7 @@ def apply_materials(mats, assign, highlight=False):
             continue
         if kind == "floor":     keys, var = [f"floor.{ob['id']}"], "floor"
         elif kind == "ceiling": keys, var = [f"ceiling.{ob['id']}"], "floor"
+        elif kind == "block":   keys, var = [f"blocks.{ob['id']}", f"walls.{ob['id']}"], None   # → walls.* (как стены)
         elif kind == "frame":   keys, var = [f"openings.{ob['id']}.frame", "openings.frame"], None
         elif kind == "windowsill": keys, var = [f"openings.{ob['id']}.windowsill", "openings.windowsill"], None
         elif kind == "glass":   keys, var = [f"openings.{ob['id']}.glass", "openings.glass"], None
@@ -321,9 +322,9 @@ def build_shell(root, data):
         for k, p in enumerate(rf["polygons"]):
             prism(f"Крыша_{rf['room']}" + (f".{k + 1}" if k else ""), p["outer"], p["holes"], rf["z0"], rf["z1"], cc,
                   {"kind": "ceiling", "id": rf["room"], "name": rf["name"], "roof": True})
-    for b in data.get("blocks", []):     # beams / boxes under the ceiling: same group and material as the ceiling
+    for b in data.get("blocks", []):     # beams / boxes under the ceiling: in the ceiling group, painted like the walls (no seam)
         prism(f"Балка_{b['id']}", b["points"], [], b["z0"], b["z1"], cc,
-              {"kind": "ceiling", "id": b["id"], "name": b.get("desc", b["id"]), "src": b.get("src", "")})
+              {"kind": "block", "id": b["id"], "name": b.get("desc", b["id"]), "src": b.get("src", "")})
 
 
 def obox(name, o, u0, u1, v0, v1, z0, z1, coll, props):

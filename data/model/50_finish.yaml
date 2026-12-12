@@ -18,6 +18,7 @@
 # assign: что → материал. Более конкретный ключ важнее общего.
 #   wall_faces.<room>  — стороны стен, обращённые в помещение <room> (напр. wall_faces.WC1)
 #   walls.<id> / walls.<type> / walls.*  — стены целиком
+#   blocks.<id> / blocks.* — балки и короба (10_shell → blocks); нет ключа → как стены (walls.*), чтобы не было видно стыка
 #   floor.<room> / floor.*, ceiling.<room> / ceiling.* (у балкона с крышей — низ плиты), roof / roof.<room> — верх и торцы плиты крыши
 #   openings.frame, openings.<id>.frame, openings.glass, openings.<id>.glass,
 #   openings.leaf, openings.<id>.leaf (полотна дверей), openings.windowsill / openings.<id>.windowsill, openings.hardware / openings.<id>.hardware (ручки), floor.threshold (пол в дверных проёмах), railing
