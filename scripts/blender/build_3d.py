@@ -18,12 +18,14 @@ GEO, BLEND = pathlib.Path(argv[0]), pathlib.Path(argv[1])
 RENDER_DIR = pathlib.Path(argv[2]) if len(argv) > 2 else None
 G = json.loads(GEO.read_text())
 S = 0.001  # mm → m
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from gen.sneaker import rings as sneaker_rings   # noqa: E402 — условный кроссовок (общая геометрия с проверками)
 
 LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("builtin", "3 Встроенное"), ("furniture", "4 Мебель"),
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "59"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "61"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -448,7 +450,16 @@ def build_openings(root, data):
             SP = 60 if is_door else 45                # sash profile width
             SD, OV = 26, 40                           # sash profile depth; overlap of the closed sashes at the meeting stile
             si = -1 if rv and rv["side"] == "right" else 1     # room side across the wall (reveal side), else left
-            wi, za, zb = w - 2 * fw, (z0 + 10 if is_door else z0 + fw), z1 - fw
+            # sliding door: bottom track in the frame colour, sunk flush into the floor (the threshold tile has a hole
+            # for it): two grooves under the sashes (sash depth + 2), lips between them; the sashes stand in the grooves
+            TG, TB = 15, 20                           # groove depth, track depth below the floor
+            if is_door:
+                gh = SD / 2 + 1
+                obox(f"Рама_{o['id']}_B", o, 0, w, va_, vb_, z0 - TB, z0 - TG, cf, pr)
+                for nm, (l0, l1) in {"1": (va_, vc - fd / 4 - gh), "2": (vc - fd / 4 + gh, vc + fd / 4 - gh),
+                                     "3": (vc + fd / 4 + gh, vb_)}.items():
+                    obox(f"Рама_{o['id']}_B{nm}", o, 0, w, l0, l1, z0 - TG, z0, cf, pr)
+            wi, za, zb = w - 2 * fw, (z0 - TG + 3 if is_door else z0 + fw), z1 - fw
             sw = (wi + OV) / 2
             # each sash: closed — over its own half; open — slid to the other end, behind / in front of the other sash
             # sash 1 (room-side track) closes the start half, sash 2 (outer track) — the end half
@@ -1024,6 +1035,25 @@ def tilt(ob, rect, z0, tl):
     ob["tilt"] = json.dumps(tl)
 
 
+def sneaker(name, rect, sh, coll, props=None):
+    """Условный кроссовок (поле детали sneaker, scripts/gen/sneaker.py): лофт сечений от носка к пятке, торцы закрыты,
+    бока сглажены. x — по центру rect."""
+    rs = sneaker_rings(sh, (rect[0] + rect[2]) / 2)
+    bm = bmesh.new()
+    vs = [[bm.verts.new(tuple(c * S for c in p)) for p in r] for r in rs]
+    k = len(vs[0])
+    for a, b in zip(vs, vs[1:]):
+        for i in range(k):
+            j = (i + 1) % k
+            bm.faces.new((a[i], a[j], b[j], b[i]))
+    for r in (vs[0][::-1], vs[-1]):
+        bm.faces.new(r)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = _finish_obj(name, bm, coll, props)
+    for f in ob.data.polygons: f.use_smooth = len(f.vertices) == 4
+    return ob
+
+
 def build_furniture(root, data, group="Мебель"):
     coll = get_coll(group, root)
     defaults = option_defaults()
@@ -1039,6 +1069,8 @@ def build_furniture(root, data, group="Мебель"):
                 make = lambda n, o, h, a, b, c, p, d=part["drape"]: drape(n, part["rect"], a, b, d["pitch"], d["thickness"], c, p)
             elif part.get("louver"):
                 make = lambda n, o, h, a, b, c, p, lv=part["louver"]: louvered(n, part["rect"], a, b, lv, c, p)
+            elif part.get("sneaker"):                         # условный кроссовок (лофт, scripts/gen/sneaker.py)
+                make = lambda n, o, h, a, b, c, p, sh=part["sneaker"]: sneaker(n, part["rect"], sh, c, p)
             elif part.get("profile"):                         # контур сбоку, вытянутый по x (кронштейны фурнитуры)
                 make = lambda n, o, h, a, b, c, p, pf=part["profile"]: profiled(n, part["rect"], pf, c, p)
             elif part.get("chamfer"):                         # доска со срезанным углом (дверца без ручки)

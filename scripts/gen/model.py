@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 import yaml
 from shapely.geometry import LineString, Point, Polygon, MultiPolygon, box
 from shapely.ops import unary_union, substring, polylabel
+from gen.sneaker import bounds as sneaker_bounds
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MODEL_DIR = ROOT / "data/model"
@@ -343,6 +344,21 @@ def load_model() -> Model:
                                        and all(r[1] - 0.5 <= q[0] <= r[3] + 0.5 and part["z0"] - 0.5 <= q[1] <= part["z1"] + 0.5
                                                for q in pf)):
                 errors.append(f"мебель {fid}/{part.get('name')}: profile = [[y, z], …] (≥ 3 точек, внутри rect по y и z0…z1)")
+            sk = part.get("sneaker")             # условный кроссовок (только 3D; scripts/gen/sneaker.py)
+            if sk is not None:
+                num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+                ok = (isinstance(sk, dict) and isinstance(sk.get("toe"), list) and len(sk["toe"]) == 2
+                      and all(num(c) for c in sk["toe"]) and sk.get("heel") in ("n", "s")
+                      and all(num(sk.get(k)) and sk[k] > 0 for k in ("length", "width", "height"))
+                      and num(sk.get("angle")) and 0 <= sk["angle"] <= 90
+                      and sk.get("side", "r") in ("l", "r") and sk.get("part", "upper") in ("sole", "upper", "lining"))
+                if ok:
+                    b = sneaker_bounds(sk, (r[0] + r[2]) / 2)
+                    ok = (r[0] - 0.5 <= b[0] and b[2] <= r[2] + 0.5 and r[1] - 0.5 <= b[1] and b[3] <= r[3] + 0.5
+                          and part["z0"] - 0.5 <= b[4] and b[5] <= part["z1"] + 0.5)
+                if not ok:
+                    errors.append(f"мебель {fid}/{part.get('name')}: sneaker = {{toe: [y, z], heel: n|s, angle: 0…90, length, "
+                                  f"width, height, side: l|r, part: sole|upper|lining}}, кроссовок внутри rect и z0…z1")
             ch = part.get("chamfer")             # срез угла треугольником через всю толщину (только 3D)
             if ch is not None:
                 lat = [k for k in ("x", "y") if k in (ch or {})] if isinstance(ch, dict) else []

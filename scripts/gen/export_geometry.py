@@ -33,20 +33,24 @@ def _skirting(m: Model, floor: float):
     gaps += [box(*b["rect"]) for b in m.builtin if b.get("z0", 0) == 0 and b.get("type") != "slab"]
     cut = unary_union(gaps) if gaps else None
     # recessed frames (reveal): skirting also runs along both reveal jambs, from the frame out to the room face
-    # (+ t past the face to close the outer corner with the room strip)
+    # (+ t past the face to close the outer corner with the room strip). The slim frame (depth fd) leaves a reveal
+    # on the other side too (T − depth − fd, e.g. the balcony side of D8) — skirting there as well, if deeper than t
+    fd = m.project.get("frame", {}).get("depth", 70)
     jambs = {}
     for o in m.openings.values():
         rv = o.reveal
         if not rv or o.sill != 0: continue
         w = m.walls[o.wall]; T = w.thickness
         (sx, sy), (dx, dy), (nx, ny) = wall_frame_at(w, o.offset)
-        sg = 1 if rv["side"] == "left" else -1
         P = lambda u, v: (sx + u * dx + v * nx, sy + u * dy + v * ny)
-        va, vb = sg * (T / 2 - rv["depth"]), sg * (T / 2 + t)
-        for u0, u1 in ((0, t), (o.width - t, o.width)):
-            piece = Polygon([P(u0, va), P(u1, va), P(u1, vb), P(u0, vb)])
+        s0 = 1 if rv["side"] == "left" else -1
+        for sg, depth in ((s0, rv["depth"]), (-s0, T - rv["depth"] - fd)):
+            if depth <= t: continue
+            va, vb = sg * (T / 2 - depth), sg * (T / 2 + t)
             rid = next((r.id for r in m.rooms.values() if r.poly.buffer(1).contains(Point(P(o.width / 2, sg * (T / 2 + 50))))), None)
-            if rid: jambs.setdefault(rid, []).append(piece)
+            if not rid or rid in skip: continue
+            for u0, u1 in ((0, t), (o.width - t, o.width)):
+                jambs.setdefault(rid, []).append(Polygon([P(u0, va), P(u1, va), P(u1, vb), P(u0, vb)]))
     solid = unary_union([w.poly for w in m.walls.values() if w.type != "railing"]).buffer(t + 1, join_style="mitre")
     out = []
     for r in m.rooms.values():
@@ -75,14 +79,21 @@ def _threshold(m: Model, o, w, floor: float):
         r = next((r for r in m.rooms.values() if r.poly.buffer(1).contains(pt)), None)
         return r.floor if r else 0.0
     fl, fr = side_floor(1), side_floor(-1)
-    if fl == fr:
-        return [{**g, "z": floor + fl} for g in _rings(o.seg.buffer(T / 2, cap_style="flat", join_style="mitre"))]
     rv = o.reveal
+    # sliding glass door: its black bottom track is sunk flush into the floor → no tile under the frame
+    track = None
+    if o.template == "door_sliding" and o.sash:
+        fd = m.project.get("frame", {}).get("depth", 70)
+        vc = (1 if rv["side"] == "left" else -1) * (T / 2 - rv["depth"] - fd / 2) if rv else 0.0
+        track = Polygon([P(0, vc - fd / 2), P(o.width, vc - fd / 2), P(o.width, vc + fd / 2), P(0, vc + fd / 2)])
+    cut = lambda g: g.difference(track) if track is not None else g
+    if fl == fr:
+        return [{**g, "z": floor + fl} for g in _rings(cut(o.seg.buffer(T / 2, cap_style="flat", join_style="mitre")))]
     vs = (1 if rv["side"] == "left" else -1) * (T / 2 - rv["depth"]) if rv else 0.0
     lo = floor + min(fl, fr)
     parts = ((Polygon([P(0, vs), P(o.width, vs), P(o.width, T / 2), P(0, T / 2)]), fl),
              (Polygon([P(0, -T / 2), P(o.width, -T / 2), P(o.width, vs), P(0, vs)]), fr))
-    return [{**g, "z": floor + f, "base": lo} for poly, f in parts for g in _rings(poly)]
+    return [{**g, "z": floor + f, "base": lo} for poly, f in parts for g in _rings(cut(poly))]
 
 
 def _roofs(m: Model, z0: float, thickness: float):
