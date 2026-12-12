@@ -117,6 +117,9 @@ materials:
   led_on:        {color: "#FFF4E2", roughness: 0.5, emission: "#FFD9A8", emission_strength: 4, src: assumed}   # включена: тёплый белый ≈ 3000 K
   switch_white:  {color: "#F7F7F5", roughness: 0.3, src: user}                              # выключатель — белый пластик, полуглянец
   switch_key:    {color: "#E6E6E2", roughness: 0.15, src: assumed}                         # клавиша выключателя — белая, чуть темнее и глянцевее рамки (иначе сливается)
+  # лампочки в комнатах (со слов 2026-12-12) — УСЛОВНО: белый потолочный патрон, матовая колба тёплого света ≈ 2700 K
+  lamp_socket:   {color: "#F4F4F1", roughness: 0.4, src: assumed}
+  lamp_bulb:     {color: "#FFF6E6", roughness: 0.3, emission: "#FFDDB0", emission_strength: 6, src: assumed}
   curtain_rail:    {color: "#F1F1EF", roughness: 0.5, src: assumed}          # карниз VIDGA — белый
   acacia_stain:    {color: "#8A6446", roughness: 0.6, src: assumed}          # IKEA NÄMMARÖ: массив акации, светло-коричневая морилка (оттенок — условно)
   cushion_beige:   {color: "#D9CFBC", roughness: 0.95, src: user}            # подушки NÄMMARÖ (Frösön/Duvholmen) — бежевые (оттенок — допущение)
