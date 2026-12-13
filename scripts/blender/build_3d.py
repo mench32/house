@@ -25,7 +25,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "63"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "64"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -991,10 +991,13 @@ def follow_anchor(data, ids, defaults=None):
     return max(p["rect"][2] for g in data if g["id"] in ids for p in g.get("parts", []) if in_default_variant(g, p, defaults))
 
 
-def profiled(name, rect, pts, coll, props=None):
+def profiled(name, rect, pts, coll, props=None, axis="x"):
     """Side-profile solid: polygon pts [[y, z], …] (mm, plan y and height) extruded along x from rect x0 to x1
-    (plastic brackets of a shoe-cabinet fitting and the like)."""
+    (plastic brackets of a shoe-cabinet fitting and the like). axis y: pts [[x, z], …] extruded along y from y0 to y1
+    (wall-rail brackets on a west / east wall)."""
     M = lambda a, n, z: (a, n, z)
+    if axis == "y":
+        return _mapped_solid(name, M, [[(x, rect[1], z) for x, z in pts], [(x, rect[3], z) for x, z in pts]], coll, props)
     return _mapped_solid(name, M, [[(rect[0], y, z) for y, z in pts], [(rect[2], y, z) for y, z in pts]], coll, props)
 
 
@@ -1088,7 +1091,8 @@ def build_furniture(root, data, group="Мебель"):
             elif part.get("sneaker"):                         # условный кроссовок (лофт, scripts/gen/sneaker.py)
                 make = lambda n, o, h, a, b, c, p, sh=part["sneaker"]: sneaker(n, part["rect"], sh, c, p)
             elif part.get("profile"):                         # контур сбоку, вытянутый по x (кронштейны фурнитуры)
-                make = lambda n, o, h, a, b, c, p, pf=part["profile"]: profiled(n, part["rect"], pf, c, p)
+                make = lambda n, o, h, a, b, c, p, pf=part["profile"], ax=part.get("profile_axis", "x"): \
+                    profiled(n, part["rect"], pf, c, p, ax)
             elif part.get("chamfer"):                         # доска со срезанным углом (дверца без ручки)
                 make = lambda n, o, h, a, b, c, p, ch=part["chamfer"]: chamfered(n, part["rect"], a, b, ch, c, p)
             elif part.get("cylinder"):
@@ -1195,12 +1199,16 @@ def ensure_cameras():
         "Cam_Axo_NE": dict(loc=(cx + 11 * k, cy + 13 * k, 14 * k), target=(cx, cy, tz), ortho=ortho),
         **{cam: spec for cam, spec in interior_views().values()},
     }
+    from_yaml = {cam for cam, _ in interior_views().values()} if G.get("views") else set()
     for nm, s in specs.items():
-        if bpy.data.objects.get(nm): continue
-        cam = bpy.data.cameras.new(nm)
+        ob = bpy.data.objects.get(nm)
+        if ob and nm not in from_yaml: continue      # камеры из views (00_project.yaml) — по YAML при каждой сборке
+        if ob is None:
+            cam = bpy.data.cameras.new(nm)
+            ob = bpy.data.objects.new(nm, cam); svc.objects.link(ob)
+        cam = ob.data
         if "ortho" in s: cam.type = "ORTHO"; cam.ortho_scale = s["ortho"]
         else: cam.lens = s["lens"]
-        ob = bpy.data.objects.new(nm, cam); svc.objects.link(ob)
         ob.location = s["loc"]
         d = Vector(s["target"]) - Vector(s["loc"])
         ob.rotation_euler = d.to_track_quat("-Z", "Y").to_euler()

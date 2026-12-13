@@ -9,6 +9,7 @@ import yaml
 from shapely.geometry import LineString, Point, Polygon, MultiPolygon, box
 from shapely.ops import unary_union, substring, polylabel
 from gen.sneaker import bounds as sneaker_bounds
+from gen.shelving import expand_shelving
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 MODEL_DIR = ROOT / "data/model"
@@ -100,6 +101,8 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
             expand_seats(f, errors)
         if "panels" in f:
             expand_panels(f, errors)
+        if "shelving" in f:
+            expand_shelving(f, errors)
 
     walls = {}
     for w in shell.get("walls", []):
@@ -356,12 +359,17 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
             if part.get("grain") not in (None, "x", "y", "z"):     # направление волокон дерева на детали (только 3D)
                 errors.append(f"мебель {fid}/{part.get('name')}: grain должен быть x, y или z")
             pf = part.get("profile")             # контур сбоку [[y, z], …], вытянутый по x на rect (только 3D)
-            if pf is not None and not (isinstance(pf, list) and len(pf) >= 3
+            pa = part.get("profile_axis", "x")   # y — контур [[x, z], …], вытянутый по y
+            lo, hi = (r[1], r[3]) if pa == "x" else (r[0], r[2])
+            if pa not in ("x", "y") or (pf is None and "profile_axis" in part):
+                errors.append(f"мебель {fid}/{part.get('name')}: profile_axis должен быть x или y (вместе с profile)")
+            elif pf is not None and not (isinstance(pf, list) and len(pf) >= 3
                                        and all(isinstance(q, list) and len(q) == 2
                                                and all(isinstance(c, (int, float)) for c in q) for q in pf)
-                                       and all(r[1] - 0.5 <= q[0] <= r[3] + 0.5 and part["z0"] - 0.5 <= q[1] <= part["z1"] + 0.5
+                                       and all(lo - 0.5 <= q[0] <= hi + 0.5 and part["z0"] - 0.5 <= q[1] <= part["z1"] + 0.5
                                                for q in pf)):
-                errors.append(f"мебель {fid}/{part.get('name')}: profile = [[y, z], …] (≥ 3 точек, внутри rect по y и z0…z1)")
+                errors.append(f"мебель {fid}/{part.get('name')}: profile = [[{'yx'[pa == 'y']}, z], …] "
+                              f"(≥ 3 точек, внутри rect по {'yx'[pa == 'y']} и z0…z1)")
             sk = part.get("sneaker")             # условный кроссовок (только 3D; scripts/gen/sneaker.py)
             if sk is not None:
                 num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
@@ -602,6 +610,8 @@ def expand_seats(f: dict, errors: list) -> None:
                 part["tilt"] = {**t["tilt"], "to": next(k for k, v in DIRS.items() if v == d)}
             if t.get("grain") in ("x", "y") and rot(1, 0)[0] == 0:          # поворот на 90°: волокна x ↔ y
                 part["grain"] = "y" if t["grain"] == "x" else "x"
+            if t.get("cylinder") in ("x", "y") and rot(1, 0)[0] == 0:       # поворот на 90°: ось цилиндра x ↔ y
+                part["cylinder"] = "y" if t["cylinder"] == "x" else "x"
             if "when" in pl:
                 part["when"] = pl["when"]
             parts.append(part)

@@ -1,0 +1,24 @@
+# ─────────────────────────────────────────────────────────────
+# Кладовка — ОТДЕЛКА: материалы и назначения (формат и ключи — как data/model/50_finish.yaml)
+# ─────────────────────────────────────────────────────────────
+
+materials:
+  wall_white: {color: "#F4F3F0", roughness: 0.9, src: user}     # «стены белые» (оттенок — как в квартире)
+  ceiling:    {color: "#FAFAF8", roughness: 0.95, src: user}    # «потолок белый»
+  concrete:   {color: "#9C9A95", roughness: 0.9, src: {material: user, color: assumed}}   # «пол бетон»; серый — допущение
+  frame_black: {color: "#111111", roughness: 0.6, metallic: 0.3, src: user}   # «металлическая, цвет чёрный» (рама и полотно двери)
+  lamp_body:     {color: "#EDEDEA", roughness: 0.6, src: assumed}                       # корпус светильника — белый (допущение)
+  es_black:      {color: "#1A1A1A", roughness: 0.5, metallic: 0.4, src: user}               # шины и кронштейны стеллажа — чёрные (временно, со слов)
+  shelf_board:   {color: "#D8C6A5", roughness: 0.7, src: assumed}                           # полки 18 мм — светлое дерево (допущение)
+  bench_wood:    {color: "#B98E5E", roughness: 0.75, src: assumed}                          # верстак — дерево (цвет — допущение)
+  vise_steel:    {color: "#3A3D40", roughness: 0.4, metallic: 0.8, src: assumed}            # винт и вороток тисков — сталь
+  lamp_diffuser: {color: "#FFF8EE", roughness: 0.4, emission: "#FFE9CC", emission_strength: 3, src: {glass: user, color: assumed}}   # «рассеивающее стекло», включён, тёплый белый
+
+assign:
+  walls.*: wall_white
+  floor.*: concrete
+  ceiling.*: ceiling
+  openings.frame: frame_black                # рама двери с порогом
+  openings.leaf: frame_black                 # полотно-жалюзи
+  openings.hardware: frame_black             # ручка и накладка замка (цвет — допущение)
+  floor.threshold: concrete                  # пол в проёме двери — бетон, как в кладовке
