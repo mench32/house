@@ -1,23 +1,29 @@
-"""Build all outputs from data/model/*.yaml.
+"""Build all outputs from data/model/*.yaml (or another model folder).
 
-    .venv/bin/python -I scripts/build.py [OUT_DIR]      (default: build/)
+    .venv/bin/python -I scripts/build.py [OUT_DIR] [MODEL_DIR]
+        OUT_DIR   default: build/
+        MODEL_DIR default: data/model (квартира 205); data/storage — кладовка (сборка в build/storage)
 
-Outputs: apt205_plan.dxf, apt205_plan_with_scan.dxf (+ scan_underlay.png), geometry.json, summary.txt,
-         site.json (слой 60 — участок/пейзаж, только для просмотрщика)
+Outputs: <slug>_plan.dxf, <slug>_plan_with_scan.dxf (+ scan_underlay.png; только если project.scan_underlay),
+         geometry.json, summary.txt, site.json (слой 60 — участок/пейзаж, только для просмотрщика; если есть 60_site.yaml)
+         slug — project: slug в 00_project.yaml (по умолчанию apt205)
 """
 import sys, pathlib, json
 import yaml
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from gen.model import load_model, walls_by_type, ModelError, ROOT
+from gen.model import load_model, walls_by_type, ModelError, ROOT, MODEL_DIR
 from gen.export_dxf import export_dxf
 from gen.export_geometry import export_geometry
 
 
-def export_site(path):
+def export_site(path, model_dir):
     """Слой 60 (участок, пейзаж): YAML → JSON для просмотрщика; {value, src} → value.
-    Рельеф (site.terrain) → terrain.bin рядом: кольца высот Int16 в дециметрах, подряд."""
-    src = ROOT / "data" / "model" / "60_site.yaml"
-    data = yaml.safe_load(src.read_text()) if src.exists() else {}
+    Рельеф (site.terrain) → terrain.bin рядом: кольца высот Int16 в дециметрах, подряд.
+    Нет 60_site.yaml (кладовка) — site.json не пишется."""
+    src = model_dir / "60_site.yaml"
+    if not src.exists():
+        path.unlink(missing_ok=True); return
+    data = yaml.safe_load(src.read_text()) or {}
     def flat(v):                                   # убрать src; {value: x} → x
         if not isinstance(v, dict): return v
         v = {k: x for k, x in v.items() if k != "src"}
@@ -45,18 +51,24 @@ def export_site(path):
 
 def main():
     out = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "build"
+    model_dir = pathlib.Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else MODEL_DIR
     out.mkdir(parents=True, exist_ok=True)
     try:
-        m = load_model()
+        m = load_model(model_dir)
     except ModelError as e:
         print(e); sys.exit(1)
-    e1 = export_dxf(m, out / "apt205_plan.dxf")
+    P = m.project.get("project") or {}                 # 00_project.yaml → project: {name, slug, scan_underlay, …}
+    slug = P.get("slug", "apt205")
+    e1 = export_dxf(m, out / f"{slug}_plan.dxf")
     from gen.export_dxf import SCAN
-    e2 = export_dxf(m, out / "apt205_plan_with_scan.dxf", with_scan=True) if SCAN.exists() else "нет скана (пропущено)"
+    if not P.get("scan_underlay", True):        # подложка — скан листа квартиры; у кладовки её нет
+        e2 = "без подложки (project.scan_underlay: false)"
+    else:
+        e2 = export_dxf(m, out / f"{slug}_plan_with_scan.dxf", with_scan=True) if SCAN.exists() else "нет скана (пропущено)"
     hashes = export_geometry(m, out / "geometry.json")
-    export_site(out / "site.json")
+    export_site(out / "site.json", model_dir)
 
-    lines = ["Квартира 205 — сводка сборки", ""]
+    lines = [f"{P.get('name', slug)} — сводка сборки", ""]
     indoor = sum(r.poly.area for r in m.rooms.values() if not r.outdoor) / 1e6
     outdoor = sum(r.poly.area for r in m.rooms.values() if r.outdoor) / 1e6
     lines.append("Помещения (м²):")

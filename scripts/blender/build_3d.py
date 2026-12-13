@@ -25,7 +25,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "61"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "63"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -435,6 +435,8 @@ def build_openings(root, data):
         obox(f"Рама_{o['id']}_T", o, fw, w - fw, va_, vb_, z1 - fw, z1, cf, pr)
         if not is_door:
             obox(f"Рама_{o['id']}_B", o, fw, w - fw, va_, vb_, z0, z0 + fw, cf, pr)
+        elif o.get("frame_sill"):                     # door threshold bar: bottom frame member between the jambs
+            obox(f"Рама_{o['id']}_B", o, fw, w - fw, va_, vb_, z0, z0 + o["frame_sill"], cf, pr)
         ws = o.get("windowsill")
         if ws and rv:                                 # windowsill: fills the reveal up to the frame, sticks out of the wall
             sg = 1 if rv["side"] == "left" else -1    # by `protrude` and past both jambs by `ears`
@@ -495,9 +497,16 @@ def build_openings(root, data):
             uh, e = (fw, 1) if o["hinge"] == "start" else (w - fw, -1)
             leafM = {"closed": lambda a, n, z: Wm(uh + e * a, vc + n, z),
                      "open": lambda a, n, z: Wm((u0 + u1) / 2 + n, vc + sg * (v + 1 + a), z)}
+            bot = z0 + max(10, o.get("frame_sill", 0) + 5)     # над порогом рамы — зазор 5
+            lv = o.get("louver")
             for state, (a0, a1, b0, b1) in {"closed": (fw, w - fw, vc - LT / 2, vc + LT / 2), "open": (u0, u1, va, vb)}.items():
                 tag = "" if state == dflt else "_alt"
-                objs = [obox(f"Полотно_{o['id']}{tag}", o, a0, a1, b0, b1, z0 + 10, top, cl, st(lp, o["id"], state, dflt))]
+                if lv:                                # полотно-жалюзи: наружная сторона (ламели наружным краем вниз) —
+                    # та, куда открывается дверь (swing): n 0…LT от другой стороны к ней
+                    Ml = (lambda Mf: lambda a, n, z: Mf(a, sg * (n - LT / 2), z))(leafM[state])
+                    objs = [louvered_mapped(f"Полотно_{o['id']}{tag}", Ml, lw, LT, bot, top, lv, cl, st(lp, o["id"], state, dflt))]
+                else:
+                    objs = [obox(f"Полотно_{o['id']}{tag}", o, a0, a1, b0, b1, bot, top, cl, st(lp, o["id"], state, dflt))]
                 if hd:                                # handles on both faces, 60 from the latch edge
                     objs += door_hardware(f"Ручка_{o['id']}{tag}", leafM[state], hd, lw - 60, [(1, LT / 2), (-1, -LT / 2)],
                                           z0, chw, st(hp, o["id"], state, dflt))
@@ -909,6 +918,13 @@ def louvered(name, rect, z0, z1, lv, coll, props=None):
     L = (y1 - y0) if f in ("e", "w") else (x1 - x0)            # ширина полотна
     def M(a, n, z):                                            # a — вдоль ширины, n — от внутренней стороны к наружной
         return {"e": (x0 + n, y0 + a), "w": (x1 - n, y0 + a), "n": (x0 + a, y0 + n), "s": (x0 + a, y1 - n)}[f] + (z,)
+    return louvered_mapped(name, M, L, T, z0, z1, lv, coll, props)
+
+
+def louvered_mapped(name, M, L, T, z0, z1, lv, coll, props=None):
+    """Полотно-жалюзи в своих координатах: a — вдоль ширины 0…L, n — по толщине 0…T от внутренней стороны к наружной,
+    z — высота; M(a, n, z) → точка плана (мм). Так строятся и дверцы мебели (louvered), и полотна дверей в проёмах
+    (закрытое в стене и открытое — повёрнутое вокруг петель)."""
     bm = bmesh.new()
     def hexa(pts):                                             # 8 точек (a, n, z): низ 4, верх 4 — по кругу
         vs = [bm.verts.new(tuple(c * S for c in M(*p))) for p in pts]
@@ -1110,7 +1126,7 @@ def build_furniture(root, data, group="Мебель"):
                     props.update(options_meta=";".join(
                         "~".join((o["id"], o.get("label", o["id"]), o["default"],
                                   "|".join(f"{c['id']}={c.get('label', c['id'])}" for c in o["choices"]))) for o in own))
-            if part.get("light"):          # светящаяся деталь (лента): просмотрщик ставит свет вниз / вверх по её длине
+            if part.get("light"):          # светящаяся деталь: лента (down / up — свет по её длине) или светильник (point)
                 props.update(light_dir=part["light"])
             if part.get("door"):           # дверца: клик в просмотрщике открывает / закрывает (ключ «CAB1:right»)
                 props.update(state_key=f"{f['id']}:{part['door']}", state=part["state"], state_default="closed", toggle="leaf")
@@ -1148,17 +1164,36 @@ def bounds():
     return min(xs) * S, max(xs) * S, min(ys) * S, max(ys) * S
 
 
+# Камеры внутри (рендер EEVEE): render-имя → камера. Квартира — по умолчанию;
+# другая модель задаёт свои в 00_project.yaml → views: {имя: {loc: [x, y, z], target: [x, y, z], lens}} (мм).
+DEFAULT_VIEWS = {
+    "living": ("Cam_Living", dict(loc=(3.55, -8.15, 1.6), target=(10.0, -2.8, 1.3), lens=16)),
+    "wc1":    ("Cam_WC1",    dict(loc=(6.55, -1.75, 1.55), target=(8.1, -0.3, 1.2), lens=14)),
+    "wc2":    ("Cam_WC2",    dict(loc=(6.55, -4.25, 1.55), target=(8.1, -2.1, 1.1), lens=14)),
+}
+
+
+def interior_views():
+    if not G.get("views"):
+        return DEFAULT_VIEWS
+    return {k: ("Cam_" + k, dict(loc=tuple(c * S for c in v["loc"]), target=tuple(c * S for c in v["target"]),
+                                 lens=v.get("lens", 16)))
+            for k, v in G["views"].items()}
+
+
 def ensure_cameras():
     """Create default cameras once (kept and never overwritten afterwards)."""
     svc = get_coll(SERVICE)
     x0, x1, y0, y1 = bounds(); cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+    d = max(x1 - x0, y1 - y0)
+    k = min(1.0, d / 5)                          # маленькая модель (кладовка) — камера аксонометрии ближе; квартира — как было
+    # у маленькой модели высота (~2.5 м) больше плана → в кадр по высоте, центр кадра на середине высоты
+    ortho, tz = (d * 1.25, 0.5) if k == 1 else (max(d, 2.6) * 1.45, 1.1)
     specs = {
         "Cam_Top":   dict(loc=(cx, cy, 30), target=(cx, cy, 0), ortho=max(x1 - x0, (y1 - y0) / 0.75) * 1.06),
-        "Cam_Axo":   dict(loc=(cx - 11, cy - 13, 14), target=(cx, cy, 0.5), ortho=max(x1 - x0, y1 - y0) * 1.25),
-        "Cam_Axo_NE": dict(loc=(cx + 11, cy + 13, 14), target=(cx, cy, 0.5), ortho=max(x1 - x0, y1 - y0) * 1.25),
-        "Cam_WC1":   dict(loc=(6.55, -1.75, 1.55), target=(8.1, -0.3, 1.2), lens=14),
-        "Cam_WC2":   dict(loc=(6.55, -4.25, 1.55), target=(8.1, -2.1, 1.1), lens=14),
-        "Cam_Living": dict(loc=(3.55, -8.15, 1.6), target=(10.0, -2.8, 1.3), lens=16),
+        "Cam_Axo":   dict(loc=(cx - 11 * k, cy - 13 * k, 14 * k), target=(cx, cy, tz), ortho=ortho),
+        "Cam_Axo_NE": dict(loc=(cx + 11 * k, cy + 13 * k, 14 * k), target=(cx, cy, tz), ortho=ortho),
+        **{cam: spec for cam, spec in interior_views().values()},
     }
     for nm, s in specs.items():
         if bpy.data.objects.get(nm): continue
@@ -1266,7 +1301,6 @@ if RENDER_DIR:
     render("axo", "Cam_Axo", hide=("Потолок",))
     render("axo_ne", "Cam_Axo_NE", hide=("Потолок",))
     render_eevee("top", "Cam_Top", hide=("Потолок",))
-    render_eevee("living", "Cam_Living")
-    render_eevee("wc1", "Cam_WC1")
-    render_eevee("wc2", "Cam_WC2")
+    for name, (cam, _) in interior_views().items():
+        render_eevee(name, cam)
     print("RENDERS:", sorted(p.name for p in RENDER_DIR.glob("*.png")))

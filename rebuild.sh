@@ -1,20 +1,33 @@
 #!/bin/sh
-# Полная пересборка: YAML (data/model) → DXF + geometry.json → Blender (build/apt205.blend) + рендеры
-#                    → 3D для браузера (build/web: apt205.glb + просмотрщик)
+# Полная пересборка: YAML → DXF + geometry.json → Blender (.blend) + рендеры → 3D для браузера (build/web)
+#   квартира: data/model   → build/          (apt205.blend, renders/)   → build/web/apt205.glb  + index.html
+#   кладовка: data/storage → build/storage/  (storage.blend, renders/)  → build/web/storage.glb + storage.html
 # Пересобираются только изменённые слои 3D (и те, что выше).
 set -e
 cd "$(dirname "$0")"
-.venv/bin/python -I scripts/build.py build
-blender --background --python scripts/blender/build_3d.py -- build/geometry.json build/apt205.blend build/renders 2>&1 \
-  | grep -E "REBUILT|OBJECTS|RENDERS|Error|Traceback" || true
-mkdir -p build/web
-cp scripts/web/index.html scripts/web/viewer.js scripts/web/raskroj.html build/site.json build/terrain.bin build/web/
-blender --background build/apt205.blend --python scripts/blender/export_web.py -- build/web/apt205.glb 2>&1 \
-  | grep -E "WEB EXPORT|Error|Traceback" || true
+
+# build_model <папка YAML> <папка сборки> <имя .blend и .glb>
+build_model() {
+  .venv/bin/python -I scripts/build.py "$2" "$1"
+  blender --background --python scripts/blender/build_3d.py -- "$2/geometry.json" "$2/$3.blend" "$2/renders" 2>&1 \
+    | grep -E "REBUILT|OBJECTS|RENDERS|Error|Traceback" || true
+  mkdir -p build/web
+  blender --background "$2/$3.blend" --python scripts/blender/export_web.py -- "build/web/$3.glb" 2>&1 \
+    | grep -E "WEB EXPORT|Error|Traceback" || true
+}
+
+build_model data/model build apt205
+build_model data/storage build/storage storage
+
+WEB="index.html storage.html viewer.js viewer.css raskroj.html"
+for f in $WEB; do cp "scripts/web/$f" build/web/; done
+cp build/site.json build/terrain.bin build/web/
 # страница для GitHub Pages (папка docs/ в репозитории)
 mkdir -p docs
-cp build/web/index.html build/web/viewer.js build/web/raskroj.html build/web/apt205.glb build/web/site.json build/web/terrain.bin docs/
-# метка версии у скрипта: телефон/браузер не возьмёт старый viewer.js из кэша (GitHub Pages кэширует на 10 мин)
+cd build/web && cp $WEB apt205.glb storage.glb site.json terrain.bin ../../docs/ && cd ../..
+# метка версии у скрипта и стилей: телефон/браузер не возьмёт старые из кэша (GitHub Pages кэширует на 10 мин)
 V=$(date +%Y%m%d%H%M%S)
-sed -i.bak "s|src=\"viewer.js[^\"]*\"|src=\"viewer.js?v=$V\"|" docs/index.html && rm -f docs/index.html.bak   # -i.bak: работает и в macOS, и в Linux
+for f in docs/index.html docs/storage.html; do      # -i.bak: работает и в macOS, и в Linux
+  sed -i.bak -e "s|src=\"viewer.js[^\"]*\"|src=\"viewer.js?v=$V\"|" -e "s|href=\"viewer.css[^\"]*\"|href=\"viewer.css?v=$V\"|" "$f" && rm -f "$f.bak"
+done
 touch docs/.nojekyll

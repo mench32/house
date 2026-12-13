@@ -136,7 +136,7 @@ def _leaf_stop(m: Model, o):
 
 def export_geometry(m: Model, path: pathlib.Path):
     H = m.project["heights"]
-    floor = H["floor"]["value"]; ceil = H["ceiling"]["value"]; rail = H["railing"]["value"]
+    floor = H["floor"]["value"]; ceil = H["ceiling"]["value"]; rail = H.get("railing", {}).get("value", 1000)   # ограждений может не быть
     curb = H.get("railing_curb", {}).get("value", rail)
     over = H.get("ceiling_overrides", {}) or {}
     wall_z0 = floor + min([0.0] + [r.floor for r in m.rooms.values()])   # walls reach down to the lowest room floor
@@ -172,6 +172,8 @@ def export_geometry(m: Model, path: pathlib.Path):
             "normal": [round(v, 6) for v in n],
             "glass": o.glass, "leaf": o.leaf, "leaf_angle": o.leaf_angle, "leaf_stop": _leaf_stop(m, o), "slide": o.slide, "reveal": o.reveal,
             "windowsill": o.windowsill, "sash": o.sash, "handle": o.handle, "transoms": o.transoms,
+            **({"frame_sill": o.frame_sill} if o.frame_sill else {}),     # порог рамы (только если задан)
+            **({"louver": o.louver} if o.louver else {}),                 # полотно-жалюзи (только если задано)
             # floor inside door openings (seamless tile between rooms; a step if the floors differ)
             "threshold": _threshold(m, o, w, floor) if o.sill == 0 else [],
             "footprint": _rings(o.seg.buffer(w.thickness / 2, cap_style="flat", join_style="mitre")),
@@ -195,7 +197,9 @@ def export_geometry(m: Model, path: pathlib.Path):
     layers = {"shell": shell, "openings": openings, "builtin": builtin, "furniture": m.furniture,
               "appliances": m.appliances,
               "finish": m.finish}
-    out = {"units": "mm", "up": "Z", "origin": "grid 1A x A",
+    out = {"units": "mm", "up": "Z", "origin": (m.project.get("project") or {}).get("origin", "grid 1A x A"),
+           # камеры рендеров Blender (00_project.yaml → views); нет — камеры квартиры по умолчанию
+           **({"views": m.project["views"]} if m.project.get("views") else {}),
            "layer_hash": {k: _hash(v) for k, v in layers.items()}, **layers}
     path.write_text(json.dumps(out, ensure_ascii=False, indent=1))
     return out["layer_hash"]

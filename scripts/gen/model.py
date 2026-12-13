@@ -1,4 +1,4 @@
-"""Load data/model/*.yaml, validate, and compute 2D geometry shared by DXF and 3D exporters.
+"""Load data/model/*.yaml (or another model folder: data/storage), validate, and compute 2D geometry shared by DXF and 3D exporters.
 
 Coordinates: mm, X right, Y up (as on the sheet), origin grid 1A × A.
 """
@@ -40,6 +40,8 @@ class Opening:
     sash: dict = None                # {panels: 2, open: 0…1} — sliding window sashes on two tracks
     handle: dict = None              # {type: lever|pull, height, length: mm} — black door hardware + keyhole rose below
     transoms: int = 0                # glazed swing leaf: horizontal sash bars splitting the glass into equal panes
+    frame_sill: float = 0            # door: bottom frame bar (threshold) this high above the floor, mm; 0 — no bar
+    louver: dict = None              # door: louvered leaf {stile, rail, pitch, blade, angle} — slats instead of a solid leaf
     cut: Polygon = None              # footprint through the whole wall thickness
     seg: LineString = None           # opening segment on the wall axis
 
@@ -62,8 +64,11 @@ class Model:
     skirting: dict = None            # 30_builtin.yaml → skirting: {height, thickness, exclude_rooms}
 
 
-def _load(name):
-    p = MODEL_DIR / name
+def _load(name, model_dir=None):
+    """Слой модели: (данные, путь). Нет файла — пустой слой (у кладовки нет мебели и т. п.)."""
+    p = (model_dir or MODEL_DIR) / name
+    if not p.exists():
+        return {}, None
     return yaml.safe_load(p.read_text()) or {}, p
 
 
@@ -76,14 +81,17 @@ def wall_polygon(points, thickness, align="center"):
     return line, poly
 
 
-def load_model() -> Model:
-    proj, p0 = _load("00_project.yaml")
-    shell, p1 = _load("10_shell.yaml")
-    ops, p2 = _load("20_openings.yaml")
-    bi, p3 = _load("30_builtin.yaml")
-    fu, p4 = _load("40_furniture.yaml")
-    fin, p5 = _load("50_finish.yaml")
-    ap, p6 = _load("45_appliances.yaml") if (MODEL_DIR / "45_appliances.yaml").exists() else ({}, None)
+def load_model(model_dir: pathlib.Path = None) -> Model:
+    """model_dir — папка с YAML (по умолчанию data/model — квартира; data/storage — кладовка)."""
+    if model_dir is not None and not (pathlib.Path(model_dir) / "00_project.yaml").exists():
+        raise ModelError(f"В папке {model_dir} нет 00_project.yaml")
+    proj, p0 = _load("00_project.yaml", model_dir)
+    shell, p1 = _load("10_shell.yaml", model_dir)
+    ops, p2 = _load("20_openings.yaml", model_dir)
+    bi, p3 = _load("30_builtin.yaml", model_dir)
+    fu, p4 = _load("40_furniture.yaml", model_dir)
+    fin, p5 = _load("50_finish.yaml", model_dir)
+    ap, p6 = _load("45_appliances.yaml", model_dir)
     errors = []
     for f in fu.get("furniture", []) or []:
         if "slats" in f:
@@ -126,7 +134,17 @@ def load_model() -> Model:
                     o.get("hinge"), o.get("swing"), o.get("desc", ""), o.get("src", "plan"), o.get("assumed", []),
                     bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), reveal=o.get("reveal"),
                     leaf_angle=float(o.get("leaf_angle", 90)), leaf_stop=o.get("leaf_stop"), windowsill=o.get("windowsill"),
-                    sash=o.get("sash"), handle=o.get("handle"), transoms=o.get("transoms", 0))
+                    sash=o.get("sash"), handle=o.get("handle"), transoms=o.get("transoms", 0),
+                    frame_sill=o.get("frame_sill", 0), louver=o.get("louver"))
+        lv = O.louver
+        if lv is not None and not (t in ("door", "door_entrance") and not O.glass and O.leaf != "none" and isinstance(lv, dict)
+                                   and all(isinstance(lv.get(k), (int, float)) and lv[k] > 0
+                                           for k in ("stile", "rail", "pitch", "blade", "angle")) and lv["angle"] < 90):
+            errors.append(f"проём {oid}: louver = {{stile, rail, pitch, blade > 0, angle 0…90}} — только у глухой распашной двери с полотном"); continue
+        if not (isinstance(O.frame_sill, (int, float)) and not isinstance(O.frame_sill, bool)
+                and (O.frame_sill == 0 or t in ("door", "door_entrance") and 5 <= O.frame_sill <= 150)):
+            errors.append(f"проём {oid}: frame_sill — высота порога рамы у распашной двери, мм (5…150)"); continue
+        O.frame_sill = float(O.frame_sill)
         if O.leaf not in ("open", "closed", "none"):
             errors.append(f"проём {oid}: leaf должно быть open / closed / none"); continue
         if not 0 < O.leaf_angle <= 180:
@@ -333,8 +351,8 @@ def load_model() -> Model:
                 errors.append(f"мебель {fid}/{part.get('name')}: drape = {{pitch > 0, thickness > 0 и меньше толщины rect / path.width}}")
             if part.get("cylinder") not in (None, "x", "y", "z"):
                 errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
-            if part.get("light") not in (None, "down", "up"):   # светящаяся деталь: куда светит в просмотрщике
-                errors.append(f"мебель {fid}/{part.get('name')}: light должен быть down или up")
+            if part.get("light") not in (None, "down", "up", "point"):   # светящаяся деталь: как светит в просмотрщике
+                errors.append(f"мебель {fid}/{part.get('name')}: light должен быть down, up или point")
             if part.get("grain") not in (None, "x", "y", "z"):     # направление волокон дерева на детали (только 3D)
                 errors.append(f"мебель {fid}/{part.get('name')}: grain должен быть x, y или z")
             pf = part.get("profile")             # контур сбоку [[y, z], …], вытянутый по x на rect (только 3D)

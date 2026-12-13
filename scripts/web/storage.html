@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Кладовка кв. 205 — 3D</title>
+<link rel="stylesheet" href="viewer.css">
+<script type="importmap">
+{ "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="ui">
+  <h1>Кладовка кв. 205</h1>
+  <div class="modes">
+    <button id="m-orbit" class="on">Обзор</button>
+    <button id="m-top">Сверху</button>
+    <button id="m-walk">Ходить</button>
+  </div>
+  <h2>Свет</h2>
+  <div class="modes" id="light" style="display:none">
+    <button id="l-lamps" class="on">Как сейчас</button>
+    <button id="l-windows">Только из окон</button>
+  </div>
+  <label id="sun-row" style="margin-top:8px; display:none">Время <input type="range" id="sun-time" style="flex:1"> <span id="sun-v"></span></label>
+  <label style="margin-top:8px">Яркость <input type="range" id="exposure" min="0.4" max="1.6" step="0.05" value="1" style="flex:1"></label>
+  <label style="display:none" title="Небо, солнце и земля вокруг дома. На виде «Сверху» не показывается"><input type="checkbox" id="landscape" checked> Пейзаж снаружи</label>
+  <h2>Слои</h2>
+  <div id="layers"></div>
+  <h2 id="options-h">Варианты</h2>
+  <div id="options"></div>
+  <h2>Помещения</h2>
+  <div class="rooms" id="rooms"></div>
+  <div id="total"></div>
+  <h2>Ссылки</h2>
+  <a class="doc-link" href="index.html">Квартира 205 — 3D</a>
+</div>
+<button id="toggle">☰</button>
+<div id="cross"></div>
+<div id="joy"><div class="knob"></div></div>
+<div id="credit" style="display:none">Рельеф: SRTM / AWS Terrain Tiles (Mapzen)</div>
+<div id="hint">Загрузка модели…</div>
+<!-- модель кладовки: свой .glb, свои запомненные настройки, без пейзажа; лампа комнаты ниже потолка 2.5 м -->
+<script>window.VIEWER = { glb: 'storage.glb', key: 'storage205', site: false, lampY: 2.3, hints: {
+  orbit: 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери — открыть/закрыть',
+  orbitTouch: 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь — открыть/закрыть',
+  walk: 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — присесть · пробел — вытянуться · клик по двери — открыть/закрыть · Esc — выйти',
+  walkTouch: 'Джойстик — идти · пальцем — смотреть · нажми на дверь — открыть/закрыть' } };</script>
+<script type="module" src="viewer.js"></script>
+</body>
+</html>

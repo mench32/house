@@ -1,4 +1,5 @@
-// Квартира 205 — браузерный просмотрщик. Загружает apt205.glb (собирается ./rebuild.sh).
+// Квартира 205 (и кладовка) — браузерный просмотрщик. Загружает apt205.glb (собирается ./rebuild.sh).
+// Другая модель — своя страница задаёт window.VIEWER до загрузки этого скрипта (storage.html → storage.glb).
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
@@ -6,6 +7,13 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { RectAreaLightUniformsLib } from 'three/addons/lights/RectAreaLightUniformsLib.js';
+
+// Какая модель: window.VIEWER = {glb, key, site, lampY, hints} со страницы; по умолчанию — квартира.
+//   key — префикс того, что запоминается в браузере (вид, яркость, варианты): у каждой модели своё;
+//   site — грузить ли пейзаж (site.json); lampY — высота условной лампы в комнате, м (ниже потолка);
+//   hints — свои подсказки внизу экрана {orbit, orbitTouch, walk, walkTouch} (нет — квартирные).
+const CFG = { glb: 'apt205.glb', key: 'apt205', site: true, lampY: 2.6, ...(window.VIEWER || {}) };
+const KEY = CFG.key;
 
 const EYE = 1.7;          // высота камеры в режиме «Ходить», м (со слов: на уровне человека 170 см)
 const EYE_LOW = 0.7;      // Shift — присесть: глаза на 0,7 м
@@ -56,6 +64,7 @@ let lightMode = 'lamps';
 const STRIP_IN = 40;                                       // яркость ленты (RectAreaLight) — подобрано по скриншотам
 const STRIP_W = 0.03;                                      // ширина светящего прямоугольника, м (шире рассеивателя 12 мм — мягче)
 const stripLights = [];                                    // [деталь, свет]
+const LAMP_IN = 4, LAMP_DIST = 6;                          // светильник (деталь с light: point): яркость и дальность точечного света
 
 const orbit = new OrbitControls(camera, renderer.domElement);
 orbit.enableDamping = true; orbit.maxPolarAngle = Math.PI * 0.495;
@@ -90,7 +99,7 @@ const variantOk = (o) => {
 };
 
 // ── загрузка ────────────────────────────────────────────
-new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
+new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
   const root = gltf.scene; scene.add(root); modelRoot = root;
   root.traverse((o) => {
     if (!o.isMesh) return;
@@ -136,13 +145,16 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
   const box = new THREE.Box3().setFromObject(root);
   box.getCenter(center); size = box.getSize(new THREE.Vector3()).length();
 
-  for (const r of rooms) if (!r.outdoor) {                    // по одной лампе на комнату
+  const lampAt = [];                                       // светильники модели (деталь с light: point) — центры
+  root.traverse((o) => { if (o.isMesh && dataOf(o).light_dir === 'point') lampAt.push(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3())); });
+  for (const r of rooms) if (!r.outdoor) {                    // по одной лампе на комнату (если в ней нет своего светильника)
+    if (lampAt.some((p) => p.x >= r.box.min.x && p.x <= r.box.max.x && p.z >= r.box.min.z && p.z <= r.box.max.z)) continue;
     const c = r.box.getCenter(new THREE.Vector3());
-    const l = new THREE.PointLight(0xfff1e0, 3.5, 7, 1.6); l.position.set(c.x, 2.6, c.z); indoor.add(l);
+    const l = new THREE.PointLight(0xfff1e0, 3.5, 7, 1.6); l.position.set(c.x, CFG.lampY, c.z); indoor.add(l);
   }
   buildDaylight();
   buildStripLights(root);                                  // подсветка под шкафами кухни (LED1)
-  fetch('site.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null)   // пейзаж: нет файла — нет пейзажа
+  if (CFG.site) fetch('site.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null)   // пейзаж: нет файла — нет пейзажа
     .then((j) => { if (j && j.site) buildLandscape(j.site); }).catch((e) => console.warn('site.json', e));
   buildMirrors(root);                                     // живое отражение + серая глянцевая подложка
   initSlats(root);                                         // перегородка: ламели пересчитываются по толщине
@@ -167,7 +179,7 @@ new GLTFLoader().load('apt205.glb?v=' + Date.now(), (gltf) => {
   const cam = qs.get('cam');
   if (cam) { const v = cam.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); }
   sceneChanged();
-}, undefined, (err) => { hint.textContent = 'Не удалось загрузить apt205.glb — откройте через ./view.sh'; console.error(err); });
+}, undefined, (err) => { hint.textContent = 'Не удалось загрузить ' + CFG.glb + ' — откройте через ./view.sh'; console.error(err); });
 
 // ── перегородка из ламелей (SLATS1): толщина слайдером, зазор = толщине ─────────
 // Ламели из .glb — по толщине по умолчанию; тут они заменяются своими, пересчитанными по формуле
@@ -217,7 +229,7 @@ function initSlats(root) {
   if (!slatSpec) return;
   slatRoot = root;
   let t = slatSpec.size;
-  try { const v = Number(localStorage.getItem('apt205.slat_size')); if (v) t = v; } catch (e) {}
+  try { const v = Number(localStorage.getItem(KEY + '.slat_size')); if (v) t = v; } catch (e) {}
   setSlatSize(t);
 }
 function setSlatSize(t) {
@@ -240,7 +252,7 @@ function setSlatSize(t) {
   colliderBoxes = null;                                    // габариты препятствий пересчитать
   updateFollow();
   sceneChanged();
-  try { localStorage.setItem('apt205.slat_size', String(t)); } catch (e) {}
+  try { localStorage.setItem(KEY + '.slat_size', String(t)); } catch (e) {}
 }
 // ── привязка (follow): предмет едет по x вслед за восточным краем видимых деталей других предметов ─────────
 // follow_anchor — тот же край при вариантах по умолчанию (мм, build_3d.py: follow_anchor); сдвиг = край сейчас − он
@@ -412,6 +424,15 @@ function buildStripLights(root) {
   root.traverse((o) => {
     const mt = o.material, dir = o.isMesh && dataOf(o).light_dir;
     if (!dir || !mt || !mt.emissive) return;
+    if (dir === 'point') {                                 // светильник: точечный свет чуть впереди и ниже рассеивателя
+      const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3());
+      const L = new THREE.PointLight(mt.emissive.getHex(), 0, LAMP_DIST, 1.6);
+      const toRoom = new THREE.Vector3(center.x - c.x, 0, center.z - c.z).normalize().multiplyScalar(0.12);
+      L.position.set(c.x + toRoom.x, b.min.y - 0.06, c.z + toRoom.z);
+      L.userData.on = LAMP_IN;
+      scene.add(L); stripLights.push([o, L]);
+      return;
+    }
     const b = new THREE.Box3().setFromObject(o), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
     const alongX = s.x > s.z;
     const L = new THREE.RectAreaLight(mt.emissive.getHex(), 0, alongX ? s.x : STRIP_W, alongX ? STRIP_W : s.z);
@@ -427,7 +448,7 @@ function syncStripLights() {
   for (const [m, L] of stripLights) {
     let on = true;
     for (let o = m; o; o = o.parent) if (!o.visible) { on = false; break; }
-    L.intensity = on ? STRIP_IN : 0;
+    L.intensity = on ? (L.userData.on ?? STRIP_IN) : 0;
   }
 }
 
@@ -438,7 +459,7 @@ const outdoor = new THREE.Scene();
 const farCam = new THREE.PerspectiveCamera();
 const landscape = new THREE.Group(); outdoor.add(landscape);
 let landscapeOn = true, landscapeShown = false, siteInfo = null;
-try { landscapeOn = localStorage.getItem('apt205.landscape') !== '0'; } catch (e) {}
+try { landscapeOn = localStorage.getItem(KEY + '.landscape') !== '0'; } catch (e) {}
 const HORIZON = new THREE.Color(0xd9e3ea), ZENITH = new THREE.Color(0x5d93cf);   // цвет неба у горизонта и в зените
 
 function compass(deg) {                                    // направление по компасу (0 — север, 90 — восток) → вектор three
@@ -505,11 +526,11 @@ function initSunSlider(s) {
   const { rise, set } = daylightHours(s), inp = document.getElementById('sun-time');
   inp.min = Math.floor(rise * 12) * 5; inp.max = Math.ceil(set * 12) * 5; inp.step = 5;   // минуты от полуночи
   let m = Math.round(sunDirection(s).hours * 60);
-  try { const v = Number(localStorage.getItem('apt205.sun_time')); if (v) m = v; } catch (e) {}
+  try { const v = Number(localStorage.getItem(KEY + '.sun_time')); if (v) m = v; } catch (e) {}
   inp.value = Math.min(+inp.max, Math.max(+inp.min, m));
   inp.addEventListener('input', () => {
     setSunTime(+inp.value / 60);
-    try { localStorage.setItem('apt205.sun_time', inp.value); } catch (e) {}
+    try { localStorage.setItem(KEY + '.sun_time', inp.value); } catch (e) {}
   });
   setSunTime(+inp.value / 60);
   updateSunRow();
@@ -681,7 +702,7 @@ function setOption(id, value) {           // value: true|false (галочка) 
   for (const m of opt.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
   updateFollow();
   sceneChanged();
-  try { localStorage.setItem('apt205.opt.' + id, opt.choices ? value : (value ? '1' : '0')); } catch (e) {}
+  try { localStorage.setItem(KEY + '.opt.' + id, opt.choices ? value : (value ? '1' : '0')); } catch (e) {}
 }
 
 function buildUI() {
@@ -697,7 +718,7 @@ function buildUI() {
   const obox = document.getElementById('options');          // варианты: галочка или переключатель (состояние запоминается)
   for (const [id, opt] of options) {
     let v = opt.value, saved = null;
-    try { saved = localStorage.getItem('apt205.opt.' + id); } catch (e) {}
+    try { saved = localStorage.getItem(KEY + '.opt.' + id); } catch (e) {}
     if (opt.choices) {
       if (saved !== null && opt.choices.some(([c]) => c === saved)) v = saved;
       const title = document.createElement('div');
@@ -730,7 +751,8 @@ function buildUI() {
     list.appendChild(b);
     if (r.outdoor) out += r.area; else inside += r.area;
   }
-  document.getElementById('total').textContent = `Жилая ${inside.toFixed(2)} м² · балконы ${out.toFixed(2)} м²`;
+  document.getElementById('total').textContent = rooms.some((r) => r.outdoor)
+    ? `Жилая ${inside.toFixed(2)} м² · балконы ${out.toFixed(2)} м²` : `Площадь ${inside.toFixed(2)} м²`;
   document.getElementById('toggle').addEventListener('click', () => document.getElementById('ui').classList.toggle('hidden'));
 }
 
@@ -750,8 +772,9 @@ function setMode(m) {
     orbit.enabled = false;
     const r = rooms.find((x) => x.name.startsWith('Гостиная')) || rooms[0];
     if (!walk.isLocked) placeIn(r);
-    if (TOUCH) { hidePanelOnPhone(); hint.textContent = 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатели на кухне — подсветка, на экран телевизора — включить'; }
-    else hint.textContent = 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — присесть · пробел — вытянуться · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть, по выключателям на кухне — подсветка, по экрану телевизора — включить · Esc — выйти';
+    const H = CFG.hints || {};
+    if (TOUCH) { hidePanelOnPhone(); hint.textContent = H.walkTouch || 'Джойстик — идти · пальцем — смотреть · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатели на кухне — подсветка, на экран телевизора — включить'; }
+    else hint.textContent = H.walk || 'Клик — начать · WASD/стрелки — идти · мышь — смотреть · Shift — присесть · пробел — вытянуться · клик по двери/окну/шкафу/столу/кушетке/шторам — открыть/закрыть, по выключателям на кухне — подсветка, по экрану телевизора — включить · Esc — выйти';
     return;
   }
   joyReset();
@@ -761,8 +784,9 @@ function setMode(m) {
   if (m === 'top') camera.position.set(center.x, center.y + size * 1.15, center.z + 0.001);
   else camera.position.set(center.x - size * 0.55, center.y + size * 0.75, center.z + size * 0.7);
   camera.lookAt(center); orbit.update();
-  hint.textContent = TOUCH ? 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатель — подсветка, на экран телевизора — включить'
-                           : 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери, шкафу, столу, кушетке, шторам — открыть/закрыть, по выключателю — подсветка, по экрану телевизора — включить';
+  const H = CFG.hints || {};
+  hint.textContent = TOUCH ? H.orbitTouch || 'Один палец — вращать · два пальца — сдвигать и приближать · нажми на дверь, шкаф, стол, кушетку — открыть/закрыть, на выключатель — подсветка, на экран телевизора — включить'
+                           : H.orbit || 'Левая кнопка — вращать · правая — сдвигать · колесо — приближать · клик по двери, шкафу, столу, кушетке, шторам — открыть/закрыть, по выключателю — подсветка, по экрану телевизора — включить';
 }
 function hidePanelOnPhone() { if (innerWidth <= 640) document.getElementById('ui').classList.add('hidden'); }
 
@@ -828,14 +852,14 @@ document.getElementById('m-walk').onclick = () => setMode('walk');
 document.getElementById('l-lamps').onclick = () => setLight('lamps');
 document.getElementById('l-windows').onclick = () => setLight('windows');
 const exp = document.getElementById('exposure');                     // ползунок яркости (запоминается в браузере)
-try { const v = localStorage.getItem('apt205.exposure2'); if (v) exp.value = v; } catch (e) {}
-const applyExposure = () => { renderer.toneMappingExposure = +exp.value; invalidate(); try { localStorage.setItem('apt205.exposure2', exp.value); } catch (e) {} };
+try { const v = localStorage.getItem(KEY + '.exposure2'); if (v) exp.value = v; } catch (e) {}
+const applyExposure = () => { renderer.toneMappingExposure = +exp.value; invalidate(); try { localStorage.setItem(KEY + '.exposure2', exp.value); } catch (e) {} };
 exp.addEventListener('input', applyExposure); applyExposure();
 const landEl = document.getElementById('landscape');                 // галочка «Пейзаж» (запоминается в браузере)
 landEl.checked = landscapeOn;
 landEl.addEventListener('change', () => {
   landscapeOn = landEl.checked; updateLandscape();
-  try { localStorage.setItem('apt205.landscape', landscapeOn ? '1' : '0'); } catch (e) {}
+  try { localStorage.setItem(KEY + '.landscape', landscapeOn ? '1' : '0'); } catch (e) {}
 });
 renderer.domElement.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && !walk.isLocked) walk.lock(); });
 walk.addEventListener('lock', () => { cross.style.display = 'block'; });
@@ -978,7 +1002,7 @@ renderer.setAnimationLoop(() => {
 });
 // ── режим и вид запоминаются в браузере: при следующем открытии — там же, где ушли ──
 // apt205.view = {mode, p: [x,y,z], q: [x,y,z,w] (Ходить) | t: [x,y,z] (цель обзора)}; в «Ходить» y — уровень глаз стоя (без приседания)
-const VIEW_KEY = 'apt205.view';
+const VIEW_KEY = KEY + '.view';
 let viewReady = false, viewDirty = false, viewSavedAt = 0;
 function loadView() {
   try {

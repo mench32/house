@@ -146,7 +146,8 @@ def export_dxf(m: Model, path: pathlib.Path, with_scan=False):
         mt.set_location(r.label_pt, attachment_point=MTextEntityAlignment.MIDDLE_CENTER)
 
     # grid
-    xs, ys = m.project["grid"]["x"], m.project["grid"]["y"]
+    grid = m.project.get("grid") or {}                    # у кладовки осей нет
+    xs, ys = grid.get("x") or {}, grid.get("y") or {}
     allw = [w.poly for w in m.walls.values()]
     minx = min(g.bounds[0] for g in allw) - 1000; maxx = max(g.bounds[2] for g in allw) + 1000
     miny = min(g.bounds[1] for g in allw) - 1000; maxy = max(g.bounds[3] for g in allw) + 1000
