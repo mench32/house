@@ -5,8 +5,10 @@
   shelving:
     rail:    {width, depth, length, top, pitch, material}
              шина: ширина вдоль стены, выступ от стены, длина; top — высота верха шины от пола; pitch — шаг прорезей
-    bracket: {length, height, tip, width, material}
-             кронштейн: вылет от шины, высота у шины, высота на конце, ширина (поперёк)
+    bracket: {length, height, tip, width, material, shelf?}
+             кронштейн по умолчанию: вылет от шины, высота у шины, высота на конце, ширина (поперёк);
+             shelf — глубина полки под него (по умолчанию board.depth)
+    brackets: {имя: {то же, что bracket}, …}     другие кронштейны (разной длины); у полки — bracket: имя
     board:   {depth, thickness, material}        полка по умолчанию: глубина, толщина
     gap:     {wall, rail, shelf}                 зазоры у торцов полки: до голой стены, до шин соседней стены, до полки на соседней стене
     walls:   [{id, side: n|s|e|w, face, span: [a0, a1], rails: [a, …]}, …]
@@ -17,7 +19,8 @@
     variants: [{id, label, shelves: [полка, …]}, …]   ≥ 2 варианта → переключатель в просмотрщике (option, default — первый)
     option:  {id, label}                         id и подпись переключателя вариантов (по умолчанию <id предмета>_v, «Стеллаж»)
 
-  полка = {wall, z, depth?, thickness?, from?, to?, rails?, name?, material?}
+  полка = {wall, z, bracket?, depth?, thickness?, from?, to?, rails?, name?, material?}
+    bracket — имя из brackets (по умолчанию bracket); depth — по умолчанию shelf кронштейна или board.depth;
     wall — id стены из walls; z — желаемая высота низа полки: ставится на ближайшую прорезь не ниже z
     (верх кронштейна = верх шины − k × pitch); from / to — края полки вдоль стены вместо вычисленных;
     rails — центры шин, на которые ставить кронштейны (по умолчанию — все шины стены под полкой).
@@ -77,6 +80,13 @@ def expand_shelving(f: dict, errors: list) -> None:
     bad += [f"{k}.material" for k, d in (("rail", rail), ("bracket", br), ("board", board)) if not d.get("material")]
     if not bad and br["tip"] > br["height"]:
         bad.append("bracket.tip ≤ bracket.height")
+    named = sh.get("brackets") or {}
+    if not isinstance(named, dict):
+        bad.append("brackets = {имя: {length, height, tip, width, material}}"); named = {}
+    for nm, b in named.items():
+        if not (isinstance(b, dict) and all(_num(b.get(k)) and b[k] > 0 for k in ("length", "height", "tip", "width"))
+                and b["tip"] <= b["height"] and b.get("material") and (b.get("shelf") is None or _num(b["shelf"]))):
+            bad.append(f"brackets.{nm} = {{length, height, tip ≤ height, width > 0, material, shelf?}}")
     if bad:
         errors.append(f"{where}: нужны числа > 0 и материалы: {', '.join(bad)}"); return
     rz0, rz1 = rail["top"] - rail["length"], rail["top"]
@@ -134,15 +144,18 @@ def expand_shelving(f: dict, errors: list) -> None:
             if not (isinstance(s, dict) and s.get("wall") in walls and _num(s.get("z"))):
                 errors.append(f"{sw} = {{wall: id из walls, z, depth?, thickness?, from?, to?, rails?}}"); continue
             w = walls[s["wall"]]
-            depth, th = s.get("depth", board["depth"]), s.get("thickness", board["thickness"])
+            if s.get("bracket") is not None and s["bracket"] not in named:
+                errors.append(f"{sw}: bracket {s['bracket']} — нет в brackets ({', '.join(named) or 'пусто'})"); continue
+            b = named[s["bracket"]] if s.get("bracket") is not None else br
+            depth, th = s.get("depth", b.get("shelf", board["depth"])), s.get("thickness", board["thickness"])
             if not (_num(depth) and depth > 0 and _num(th) and th > 0):
                 errors.append(f"{sw}: depth и thickness — числа > 0"); continue
             n0, n1 = rail["depth"], rail["depth"] + depth          # полка лежит на кронштейнах, задом — к выступу шин
             kk = math.floor((rail["top"] - s["z"]) / rail["pitch"] + 1e-9)
             zb = rail["top"] - kk * rail["pitch"]                   # низ полки = верх кронштейна, на прорези
-            if kk < 0 or zb - br["height"] < rz0:
+            if kk < 0 or zb - b["height"] < rz0:
                 errors.append(f"{sw}: z {s['z']} — кронштейн выходит за шину ({rz0:g}…{rz1:g})"); continue
-            zlo = zb - br["height"]                                 # низ узла полки (с кронштейнами)
+            zlo = zb - b["height"]                                  # низ узла полки (с кронштейнами)
 
             def end_gap(at):
                 """Отступ края полки от конца span: соседняя стена (грань = at), её шины, её полки."""
@@ -166,7 +179,7 @@ def expand_shelving(f: dict, errors: list) -> None:
             use = s.get("rails", w["rails"])
             if not (isinstance(use, list) and all(c in w["rails"] for c in use)):
                 errors.append(f"{sw}: rails — центры шин стены {w['id']}: {w['rails']}"); continue
-            use = [c for c in use if a0 + br["width"] / 2 <= c <= a1 - br["width"] / 2]
+            use = [c for c in use if a0 + b["width"] / 2 <= c <= a1 - b["width"] / 2]
             short = [c for c in use if zlo < w["low"][c]]
             if short:
                 errors.append(f"{sw}: кронштейн (низ {zlo:g}) ниже низа шин {short} стены {w['id']}"); continue
@@ -178,10 +191,10 @@ def expand_shelving(f: dict, errors: list) -> None:
             new = [{"name": s.get("name", f"Полка_{tag}"), "rect": _rect(w, a0, a1, n0, n1), "z0": zb, "z1": zb + th,
                     "material": s.get("material", board["material"]), "grain": "y" if w["side"] in ("w", "e") else "x"}]
             for j, c in enumerate(use, 1):
-                b0, b1 = c - br["width"] / 2, c + br["width"] / 2
-                new.append({"name": f"Кронштейн_{tag}_{j}", "rect": _rect(w, b0, b1, rail["depth"], rail["depth"] + br["length"]),
-                            "z0": zlo, "z1": zb, "material": br["material"],
-                            "profile": _profile(w, rail["depth"], rail["depth"] + br["length"], zb, br["height"], br["tip"]),
+                b0, b1 = c - b["width"] / 2, c + b["width"] / 2
+                new.append({"name": f"Кронштейн_{tag}_{j}", "rect": _rect(w, b0, b1, rail["depth"], rail["depth"] + b["length"]),
+                            "z0": zlo, "z1": zb, "material": b["material"],
+                            "profile": _profile(w, rail["depth"], rail["depth"] + b["length"], zb, b["height"], b["tip"]),
                             **({"profile_axis": "y"} if w["side"] in ("w", "e") else {})})
             for p in new:
                 p["rect"] = [round(v, 2) for v in p["rect"]]
