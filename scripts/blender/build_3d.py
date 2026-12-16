@@ -25,7 +25,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "64"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "65"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -633,10 +633,48 @@ def _hollow(name, body, f, z0, z1, shelves, t, coll, props, partitions=(), empty
             prism(f"{name}_полка{suf}", _rect(*sr), [], sz, sz + t, coll, props)
 
 
-def _fronts(name, strip, f, n, z0, z1, coll, props, gap=3, hinges=None, key=None):
+def _drawers(name, r, f, cnt, dgap, z0, z1, face, out, coll, props, recess=None, key=None, pull=400):
+    """cnt handleless drawer fronts stacked in one door section r (z0…z1 = the door's outer edges): equal heights,
+    dgap mm open gaps between them to hook a hand (behind each gap a strip of the body — `recess` rect).
+    Viewer: click toggles key.<k> (k = 1 from the top); open — front pulled `pull` mm out with a drawer box."""
+    x0, y0, x1, y1 = r
+    along_x = f in ("north", "south")
+    h = (z1 - z0 - dgap * (cnt - 1)) / cnt
+    bp = {k: v for k, v in props.items() if k != "kind"}
+    for k in range(cnt):                              # k = 0 — top drawer
+        d1 = z1 - k * (h + dgap); d0 = d1 - h
+        no = k + 1
+        sp = {**props, "state_key": f"{key}.{no}", "state_default": "closed", "toggle": "leaf"}
+        prism(f"{name}.{no}", _rect(*r), [], d0, d1, coll, {**sp, "state": "closed"})
+        sh = lambda rr, dd: (rr[0] + dd, rr[1], rr[2] + dd, rr[3]) if not along_x else (rr[0], rr[1] + dd, rr[2], rr[3] + dd)
+        po = {**sp, "state": "open"}
+        parts = [prism(f"{name}.{no}_откр", _rect(*sh(r, out * pull)), [], d0, d1, coll, po)]
+        # drawer box behind the pulled-out front: depth = pull, walls 12, top 40 below the front top
+        a0, a1 = (x0, x1) if along_x else (y0, y1)
+        b0, b1 = a0 + 25, a1 - 25                     # box narrower than the front (runners)
+        n_in = face + out * pull - out * (x1 - x0 if not along_x else y1 - y0)   # back face of the pulled front
+        n0, n1 = sorted((n_in, n_in - out * (pull - 20)))
+        bz0, bz1 = d0 + 20, d1 - 40
+        W = 12
+        box = [(b0, n0, b0 + W, n1), (b1 - W, n0, b1, n1), (b0, n0, b1, n0 + W) if out < 0 else (b0, n1 - W, b1, n1)]
+        bpr = {**bp, "kind": "builtin_body", "state_key": f"{key}.{no}", "state_default": "closed", "toggle": "leaf", "state": "open"}
+        for i, (u0, v0, u1, v1) in enumerate(box):
+            rr = (u0, v0, u1, v1) if along_x else (v0, u0, v1, u1)
+            parts.append(prism(f"{name}.{no}_откр_стенка{i + 1}", _rect(*rr), [], bz0, bz1, coll, bpr))
+        rr = (b0, n0, b1, n1) if along_x else (n0, b0, n1, b1)
+        parts.append(prism(f"{name}.{no}_откр_дно", _rect(*rr), [], bz0, bz0 + W, coll, bpr))
+        for ob in parts:
+            ob.hide_render = True; ob.hide_set(True)
+        if k and recess is not None:                  # strip of the body behind the gap above this drawer
+            prism(f"{name}_щель{k}", _rect(*recess), [], d1, d1 + dgap, coll, {**bp, "kind": "builtin_body"})
+
+
+def _fronts(name, strip, f, n, z0, z1, coll, props, gap=3, hinges=None, key=None, drawers=None, drawer_gap=30, body=None):
     """n equal doors in the front strip. hinges — per door, left to right as seen standing in front of the fronts:
     left | right — hinge side, the door opens 90° outward around its outer hinge edge (viewer: click toggles
-    key:<door no.>, both positions are built; the open one is not in Blender renders); none — fixed."""
+    key:<door no.>, both positions are built; the open one is not in Blender renders); none — fixed.
+    drawers — per door, same order: 0 — a door; N > 0 — instead of the door N handleless drawers (see _drawers;
+    for the carcass the section counts as fixed: no shelves, a partition next to an opening door)."""
     x0, y0, x1, y1 = strip
     along_x = f in ("north", "south")
     a0, a1 = (x0, x1) if along_x else (y0, y1)
@@ -650,7 +688,16 @@ def _fronts(name, strip, f, n, z0, z1, coll, props, gap=3, hinges=None, key=None
         r = (s0, y0, s1, y1) if along_x else (x0, s0, x1, s1)
         no = n - i if rev else i + 1                  # door number, left to right facing the fronts
         h = hinges[no - 1] if hinges else "none"
-        if h == "none":
+        dn = int(drawers[no - 1]) if drawers else 0
+        if dn:
+            h = "none"
+            rc = None
+            if body is not None:                      # body behind the gaps: 20 behind the body face, as the top grip gap
+                bx0, by0, bx1, by1 = _strip_front(body, f, 20)[0]
+                rc = (s0, by0, s1, by1) if along_x else (bx0, s0, bx1, s1)
+            _drawers(f"{name}_{no}", r, f, dn, drawer_gap, z0 + gap, z1 - gap, face, out, coll, props,
+                     recess=rc, key=f"{key}:{no}")
+        elif h == "none":
             prism(f"{name}_{no}", _rect(*r), [], z0 + gap, z1 - gap, coll, props)
         else:
             sp = {**props, "state_key": f"{key}:{no}", "state_default": "closed", "toggle": "leaf"}
@@ -768,7 +815,8 @@ def build_builtin(root, data):
             gg = b.get("grip_gap", 0)                 # handleless: fronts stop gg below the top, body recessed there
             fd = b.get("front_drop", 0)               # handleless wall units: fronts hang fd below the body
             doors = _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1 - gg + 3 if gg else z1, coll,
-                            {"kind": "builtin_front", **base}, hinges=b.get("hinges"), key=b["id"])
+                            {"kind": "builtin_front", **base}, hinges=b.get("hinges"), key=b["id"],
+                            drawers=b.get("drawers"), drawer_gap=b.get("drawer_gap", gg or 30), body=body)
             bz1 = z1 - gg                             # body top (below the grip gap)
             if gg:
                 gb, _ = _strip_front(body, f, 20)

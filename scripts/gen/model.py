@@ -249,6 +249,15 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
         if hg is not None and (not isinstance(hg, list) or len(hg) != int(b.get("doors", 2))
                                or any(h not in ("left", "right", "none") for h in hg)):
             errors.append(f"встроенное {bid}: hinges — список left | right | none, по одному на каждую из doors створок")
+        dr = b.get("drawers")
+        if dr is not None and (not isinstance(dr, list) or len(dr) != int(b.get("doors", 2))
+                               or any(not (isinstance(d, int) and 0 <= d <= 8) for d in dr)):
+            errors.append(f"встроенное {bid}: drawers — список чисел 0…8 (0 — створка, N — N ящиков), по одному на каждую из doors створок")
+        elif dr and hg and any(d and hg[i] != "none" for i, d in enumerate(dr)):
+            errors.append(f"встроенное {bid}: у секции с ящиками (drawers > 0) в hinges должно быть none")
+        dg = b.get("drawer_gap")
+        if dg is not None and not (isinstance(dg, (int, float)) and 0 < dg < 100):
+            errors.append(f"встроенное {bid}: drawer_gap — зазор между ящиками, мм (0…100)")
         sh = b.get("shelves")
         if sh is not None and not (isinstance(sh, int) and 0 <= sh <= 10):
             errors.append(f"встроенное {bid}: shelves — число полок в полом корпусе (0…10)")
