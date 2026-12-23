@@ -1,5 +1,5 @@
-// Шифрует настоящие диваны (build/web/ikea/*.glb) паролем для сайта: docs/private/*.bin + meta.json.
-//   node scripts/web/encrypt_sofas.mjs [папка]        (по умолчанию docs/private)
+// Шифрует настоящую мебель (build/web/ikea/*.glb: диваны, кровати, стол, стулья) паролем для сайта: docs/private/*.bin + meta.json.
+//   node scripts/web/encrypt_models.mjs [папка]        (по умолчанию docs/private)
 // Пароль спрашивается в терминале, не показывается и нигде не сохраняется. Ключ — PBKDF2-SHA256, файлы — AES-256-GCM.
 // Репозиторий публичный: зашифрованные файлы может скачать любой и подбирать пароль у себя → чем длиннее пароль, тем надёжнее
 // (ограничения длины нет — со слов пользователя 2026-12-23).
@@ -29,13 +29,13 @@ function ask(label) {                                      // ввод без п
 }
 
 async function main() {
-  const files = existsSync(SRC) ? readdirSync(SRC).filter((f) => /^(sofa|fabric)_\w+\.glb$/.test(f)).sort() : [];
+  const files = existsSync(SRC) ? readdirSync(SRC).filter((f) => /^(sofa|fabric|item)_\w+\.glb$/.test(f)).sort() : [];
   if (!files.length) throw new Error('нет моделей в ' + SRC);
-  let pass = process.env.SOFA_TEST_PASSWORD;               // только для автопроверки, в docs/ с ним писать нельзя
-  if (pass && OUT.startsWith(join(ROOT, 'docs'))) throw new Error('SOFA_TEST_PASSWORD — не для docs/');
+  let pass = process.env.MODELS_TEST_PASSWORD;               // только для автопроверки, в docs/ с ним писать нельзя
+  if (pass && OUT.startsWith(join(ROOT, 'docs'))) throw new Error('MODELS_TEST_PASSWORD — не для docs/');
   if (!pass) {
     if (!process.stdin.isTTY) throw new Error('запустите в терминале: нужен ввод пароля');
-    pass = await ask('Пароль для дивана: ');
+    pass = await ask('Пароль для мебели: ');
     if (await ask('Ещё раз: ') !== pass) throw new Error('пароли не совпали');
   }
   pass = pass.normalize('NFKC').trim();

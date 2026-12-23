@@ -166,7 +166,7 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
   initSlats(root);                                         // перегородка: ламели пересчитываются по толщине
   initFollow(root);                                        // стол со стульями едет вслед за диваном и ламелями
   buildUI();
-  initIkeaSofas();                                         // настоящий диван IKEA: свой компьютер или пароль
+  initIkea();                                              // настоящая мебель IKEA: свой компьютер или пароль
   for (const k of doors.keys()) setDoor(k, doors.get(k).state);
   Object.assign(window.apt205, { doors, setDoor, doorAt, toggleDoorAt });   // для отладки из консоли
   // параметры адреса: ?mode=orbit|top|walk&room=WC1
@@ -188,9 +188,9 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
   sceneChanged();
 }, undefined, (err) => { hint.textContent = 'Не удалось загрузить ' + CFG.glb + ' — откройте через ./view.sh'; console.error(err); });
 
-// ── настоящий диван IKEA вместо блоков ─────────
+// ── настоящая мебель IKEA вместо блоков: диваны, кровати, стол, стулья ─────────
 // ikea/sofa_<вариант>.glb делает scripts/blender/living_scene.py (в координатах квартиры). Открыто модели IKEA не публикуем:
-// на своём компьютере они лежат как есть, на сайте — зашифрованные (private/*.bin, scripts/web/encrypt_sofas.mjs) и
+// на своём компьютере они лежат как есть, на сайте — зашифрованные (private/*.bin, scripts/web/encrypt_models.mjs) и
 // расшифровываются в браузере после ввода пароля. Без пароля остаются блоки. С моделью блоки невидимы, но по ним
 // считаются столкновения и место стола.
 // Цвет чехла: ткань в моделях одинаково развёрнута, поэтому вместо второго набора диванов — одна ткань
@@ -240,18 +240,54 @@ function loadIkeaSofa(id) {
     sceneChanged();
   }).catch((e) => { ikeaSofas.delete(id); console.warn('диван ' + id + ' не загружен, остаются блоки', e); });
 }
-async function initIkeaSofas() {
+// кровати, стол, стулья: ikea/item_<id>.glb (scripts/blender/ikea_items.py), сразу в координатах квартиры. when у детали —
+// положение галочки предмета (стол раздвинут, кушетка разложена). Блоки прозрачны, но держат столкновения и клики.
+const IKEA_ITEMS = ['BED1', 'DAYBED1', 'TABLE1', 'CHAIRS1'];
+function loadIkeaItem(id) {
+  if (!ikeaBytes || ikeaSofas.has(id)) return Promise.resolve();
+  ikeaSofas.add(id);
+  return parseGlb('item_' + id).then((gltf) => {
+    const none = new THREE.MeshBasicMaterial({ visible: false });
+    let src = null; const blocks = [];
+    modelRoot.traverse((o) => { if (o.isMesh && dataOf(o).id === id) { blocks.push(o); src = src || dataOf(o); } });
+    if (!src) return;
+    const opt = [...blocks].map((m) => dataOf(m).option).find(Boolean);
+    gltf.scene.updateMatrixWorld(true);
+    for (const node of [...gltf.scene.children]) {         // узел — деталь (у нескольких материалов меши внутри него)
+      const w = node.userData.when, own = { kind: 'ikea', id, group: 'Мебель' };
+      if (w !== undefined && opt) Object.assign(own, { option: opt, when: w ? 1 : 0 });
+      node.userData = own;
+      if (src.follow) followers.push({ node, x0: node.position.x, ids: String(src.follow).split(','), anchor: Number(src.follow_anchor) });
+      node.traverse((o) => {
+        if (!o.isMesh) return;
+        o.userData = own;
+        groups.get('Мебель').push(o); if (own.option) options.get(opt).parts.push(o);
+        o.castShadow = o.receiveShadow = true;
+        if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        o.visible = groupOn.get('Мебель') !== false && variantOk(o);
+      });
+    }
+    for (const m of blocks) m.material = none;
+    scene.add(gltf.scene);
+    gltf.scene.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
+    gltf.scene.updateMatrixWorld(true);
+    if (src.follow) updateFollow();
+    sceneChanged();
+  }).catch((e) => { ikeaSofas.delete(id); console.warn(id + ' не загружен, остаются блоки', e); });
+}
+async function initIkea() {
   const opt = options.get('sofa');
   if (CFG.key !== 'apt205' || !opt) return;
   if (['localhost', '127.0.0.1'].includes(location.hostname) && !new URLSearchParams(location.search).has('locked')) {
     ikeaBytes = async (n) => { const r = await fetch(`ikea/${n}.glb?v=` + Date.now()); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); };
+    for (const id of IKEA_ITEMS) loadIkeaItem(id);
     for (const [id] of opt.choices) loadIkeaSofa(id);      // свой компьютер: все сразу (?locked=1 — проверить вход как на сайте)
     return;
   }
   const meta = await fetch('private/meta.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null).catch(() => null);
-  if (meta && crypto.subtle) buildSofaLock(meta);
+  if (meta && crypto.subtle) buildIkeaLock(meta);
 }
-function buildSofaLock(meta) {                             // поле пароля под списком диванов
+function buildIkeaLock(meta) {                             // один пароль на всю мебель — вверху панели
   const STORE = KEY + '.sofakey', enc = new TextEncoder(), bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
   const open = (key, name, data) => crypto.subtle.decrypt(
     { name: 'AES-GCM', iv: data.slice(0, 12), additionalData: enc.encode(name) }, key, data.slice(12));
@@ -264,16 +300,15 @@ function buildSofaLock(meta) {                             // поле паро�
       return open(key, n, new Uint8Array(await r.arrayBuffer()));
     };
   };
-  const form = document.createElement('form'); form.className = 'sofa-lock';
-  form.innerHTML = '<input type="password" placeholder="Пароль: настоящий диван" autocomplete="current-password" aria-label="Пароль">'
-    + '<button type="submit">Открыть</button><div class="sofa-msg" role="status"></div>';
-  const inp = form.querySelector('input'), btn = form.querySelector('button'), msg = form.querySelector('.sofa-msg');
-  const radios = document.querySelectorAll('input[name="o-sofa"]');
-  radios[radios.length - 1].closest('label').after(form);
+  const form = document.createElement('form'); form.className = 'ikea-lock';
+  form.innerHTML = '<input type="password" placeholder="Пароль: вся мебель" autocomplete="current-password" aria-label="Пароль">'
+    + '<button type="submit">Открыть</button><div class="ikea-msg" role="status"></div>';
+  const inp = form.querySelector('input'), btn = form.querySelector('button'), msg = form.querySelector('.ikea-msg');
+  document.querySelector('#ui .modes').after(form);
   for (const t of ['keydown', 'keyup']) inp.addEventListener(t, (e) => e.stopPropagation());   // буквы пароля — не управление ходьбой
   const opened = async () => {
-    inp.hidden = true; btn.textContent = 'Закрыть диван паролем'; msg.textContent = 'Загружаю диван…';
-    await loadIkeaSofa(options.get('sofa').value); msg.textContent = '';
+    inp.hidden = true; btn.textContent = 'Закрыть мебель паролем'; msg.textContent = 'Загружаю мебель…';
+    await Promise.all([loadIkeaSofa(options.get('sofa').value), ...IKEA_ITEMS.map(loadIkeaItem)]); msg.textContent = '';
   };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

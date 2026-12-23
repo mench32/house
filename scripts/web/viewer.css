@@ -14,11 +14,11 @@
   label { display: flex; align-items: center; gap: 6px; padding: 2px 0; cursor: pointer; }
   .opt-title { margin-top: 4px; }
   .opt-choice { padding-left: 14px; }
-  .sofa-lock { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 6px 14px; }
-  .sofa-lock input { flex: 1 1 110px; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid #c9c9c4; border-radius: 5px; }
-  .sofa-lock button { font: inherit; padding: 4px 8px; }
-  .sofa-lock .sofa-msg { flex-basis: 100%; }
-  .sofa-lock .sofa-msg:empty { display: none; }
+  .ikea-lock { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0; }
+  .ikea-lock input { flex: 1 1 110px; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid #c9c9c4; border-radius: 5px; }
+  .ikea-lock button { font: inherit; padding: 4px 8px; }
+  .ikea-lock .ikea-msg { flex-basis: 100%; }
+  .ikea-lock .ikea-msg:empty { display: none; }
   .opt-note { color: var(--muted); font-size: 12px; }
   .rooms { display: flex; flex-direction: column; gap: 4px; }
   .rooms button { text-align: left; display: flex; justify-content: space-between; }
