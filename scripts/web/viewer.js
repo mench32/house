@@ -160,6 +160,7 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
   initSlats(root);                                         // перегородка: ламели пересчитываются по толщине
   initFollow(root);                                        // стол со стульями едет вслед за диваном и ламелями
   buildUI();
+  loadLocalSofas();                                        // настоящий диван IKEA — только на своём компьютере
   for (const k of doors.keys()) setDoor(k, doors.get(k).state);
   Object.assign(window.apt205, { doors, setDoor, doorAt, toggleDoorAt });   // для отладки из консоли
   // параметры адреса: ?mode=orbit|top|walk&room=WC1
@@ -180,6 +181,35 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
   if (cam) { const v = cam.split(',').map(Number); camera.position.set(v[0], v[1], v[2]); camera.lookAt(v[3], v[4], v[5]); }
   sceneChanged();
 }, undefined, (err) => { hint.textContent = 'Не удалось загрузить ' + CFG.glb + ' — откройте через ./view.sh'; console.error(err); });
+
+// ── настоящий диван IKEA вместо блоков — только локально ─────────
+// ikea/sofa_<вариант>.glb делает scripts/blender/living_scene.py (в координатах квартиры). Модели IKEA не публикуем:
+// на сайте файлов нет, и запрос туда не идёт. Блоки остаются невидимыми: по ним считаются столкновения и место стола.
+function loadLocalSofas() {
+  const opt = options.get('sofa');
+  if (CFG.key !== 'apt205' || !opt || !['localhost', '127.0.0.1'].includes(location.hostname)) return;
+  for (const [id] of opt.choices) {
+    if (!id.startsWith('up')) continue;                    // варианты UPPÅKRA
+    new GLTFLoader().load(`ikea/sofa_${id}.glb?v=` + Date.now(), (gltf) => {
+      const blocks = opt.parts.filter((m) => dataOf(m).id === 'SOFA1' && String(dataOf(m).when) === id);
+      const none = new THREE.MeshBasicMaterial({ visible: false });
+      for (const m of blocks) m.material = none;
+      const meshes = [];
+      gltf.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      for (const o of meshes) {
+        o.userData = { kind: 'ikea', id: 'SOFA1', group: 'Мебель', option: 'sofa', when: id };
+        groups.get('Мебель').push(o); opt.parts.push(o);
+        o.castShadow = o.receiveShadow = true;
+        if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        o.visible = groupOn.get('Мебель') !== false && variantOk(o);
+      }
+      scene.add(gltf.scene);
+      gltf.scene.updateMatrixWorld(true);
+      gltf.scene.traverse((o) => { o.matrixAutoUpdate = false; });
+      sceneChanged();
+    }, undefined, () => {});                               // файла нет — остаются блоки
+  }
+}
 
 // ── перегородка из ламелей (SLATS1): толщина слайдером, зазор = толщине ─────────
 // Ламели из .glb — по толщине по умолчанию; тут они заменяются своими, пересчитанными по формуле

@@ -117,22 +117,41 @@ furniture:
   #     часть вдоль стены, угол и первое северное сиденье — общие с c22. До северной стены 1880.
   #   c31: угловой 3+1 (по умолчанию, со слов 2026-12-06) — вдоль стены 3 сиденья: 220 + 3 × 680 + 980 = 3240 (x 3250…6490), на север 1880 (y до −6380).
   #     Угол x 5510…6490; от спинки до стола TABLE1 (край 6975) всего 485. Модули те же, что у c22 (допущение).
+  #   up1: IKEA UPPÅKRA, Johanneshov коричнево-бежевый (состав со слов 2026-12-23): 1,5 места с подлокотником слева + угол +
+  #     1,5 места + угол. По конфигуратору IKEA: 3200 × 2320, глубина 1070, высота 950, 2340 €. «Слева» — если смотреть на
+  #     диван спереди, поэтому подлокотник — на северном конце, а второй угловой модуль закрывает западный конец у балкона.
+  #     Вдоль южной стены 3200: угол 1050 + 1,5 места 1080 + угол 1070 (x 3250…6450); на север 2320: угол 1050 + 1270 (y до −5940).
+  #     До северной стены I6 1440; до проёма D8 (y −6760) 430. Сиденье проходит перед подлокотником (он короче глубины).
+  #     Ножки 129 — из 3D-модели IKEA; рама 630, сиденье 450, толщины спинок и подлокотника — допущение (до этапа с моделью).
+  #   up2: UPPÅKRA прямой (со слов 2026-12-23: up1 без среднего угла) — 1270 + 1080 + 1050 = 3400 (x до 6650).
+  #   up6: как up2, но края наоборот (со слов): короткий угловой модуль у стола, 1,5 места с подлокотником справа у балкона.
+  #   up3: UPPÅKRA угловой длинный (со слов): у балкона 1,5 места с подлокотником справа — 1270 + 1080 + 1070 = 3420 (x до 6670) × 2320.
+  #   up4: UPPÅKRA прямой из двух модулей (со слов): 1,5 места с подлокотником слева + справа — 1270 + 1270 = 2540 (x до 5790).
+  #   up5: UPPÅKRA с шезлонгом (со слов): как up4, но модуль у стола глубокий — шезлонг с подлокотником слева, арт. 596.126.87: 2540 × 1800 (y до −6460).
+  #   up7: UPPÅKRA 340 с шезлонгом (со слов): как up2, но длинный модуль у стола — шезлонг с подлокотником слева: 3400 × 1800 (y до −6460).
   - id: SOFA1
-    desc: "Диван IKEA VIMLE, широкие подлокотники, Gunnared тёмно-серый (условно): 4/3 секции с шезлонгом или угловой 2+2"
+    desc: "Диван IKEA: VIMLE, широкие подлокотники, Gunnared тёмно-серый (условно), или UPPÅKRA угловой, Johanneshov коричнево-бежевый"
     room: LDK
     src: {size: ikea, position: user, color: user, texture: generated, armrests: user}
     option:
       id: sofa
       label: "Диван"
-      default: c31                 # по умолчанию — угловой 3+1 (со слов 2026-12-06; было s4)
+      default: up7                 # по умолчанию — UPPÅKRA с шезлонгом 340 × 180 (со слов 2026-12-23; было c31)
       choices:
         - {id: s4, label: "4 секции с шезлонгом"}
         - {id: s3, label: "3 секции с шезлонгом"}
         - {id: c22, label: "Угловой 2+2"}
         - {id: c21, label: "Угловой 2+1"}
         - {id: c31, label: "Угловой 3+1"}
+        - {id: up1, label: "UPPÅKRA угловой 320 × 232"}
+        - {id: up2, label: "UPPÅKRA прямой 340, подлокотник у стола"}
+        - {id: up6, label: "UPPÅKRA прямой 340, подлокотник у балкона"}
+        - {id: up3, label: "UPPÅKRA угловой 342 × 232"}
+        - {id: up4, label: "UPPÅKRA прямой 254"}
+        - {id: up5, label: "UPPÅKRA с шезлонгом 254 × 180"}
+        - {id: up7, label: "UPPÅKRA с шезлонгом 340 × 180"}
     parts:
-      - {name: Подлокотник_лево,  rect: [3250, -8260, 3470, -7280], z0: 0,   z1: 540, material: sofa_fabric}   # во всех вариантах
+      - {name: Подлокотник_лево,  rect: [3250, -8260, 3470, -7280], z0: 0,   z1: 540, material: sofa_fabric, when: [s4, s3, c22, c21, c31]}   # во всех вариантах VIMLE
       # шезлонг и 2 сиденья — общие для 4 и 3 секций
       - {name: База_шезлонг,      rect: [3470, -8010, 4290, -6620], z0: 0,   z1: 300, material: sofa_fabric, when: [s4, s3]}
       - {name: Подушка_шезлонг,   rect: [3475, -8005, 4285, -6625], z0: 300, z1: 480, material: sofa_fabric, when: [s4, s3]}
@@ -174,6 +193,165 @@ furniture:
       - {name: Подушка_угол_31,     rect: [5515, -8005, 6235, -7285], z0: 300, z1: 480, material: sofa_fabric, when: c31}
       - {name: Подушка_север_31,    rect: [5515, -7275, 6235, -6605], z0: 300, z1: 480, material: sofa_fabric, when: c31}
       - {name: Подлокотник_север_31, rect: [5510, -6600, 6490, -6380], z0: 0,  z1: 540, material: sofa_fabric, when: c31}
+      # UPPÅKRA: 1,5 места с подлокотником + угол + 1,5 места + угол (упрощённо, блоками)
+      - {name: База_юг_up1, rect: [3250, -8260, 6450, -7190], z0: 129, z1: 300, material: uppakra_fabric, when: up1}
+      - {name: База_север_up1, rect: [5380, -7190, 6450, -5940], z0: 129, z1: 300, material: uppakra_fabric, when: up1}
+      - {name: Рама_юг_up1, rect: [3250, -8260, 6450, -8130], z0: 300, z1: 630, material: uppakra_fabric, when: up1}
+      - {name: Рама_запад_up1, rect: [3250, -8130, 3380, -7190], z0: 300, z1: 630, material: uppakra_fabric, when: up1}
+      - {name: Рама_восток_up1, rect: [6320, -8130, 6450, -5940], z0: 300, z1: 630, material: uppakra_fabric, when: up1}
+      - {name: Подлокотник_север_up1, rect: [5620, -6140, 6320, -5940], z0: 300, z1: 630, material: uppakra_fabric, when: up1}
+      - {name: Сиденье_запад_up1, rect: [3380, -8130, 4295, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up1}
+      - {name: Сиденье_центр_up1, rect: [4305, -8130, 5375, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up1}
+      - {name: Сиденье_угол_up1, rect: [5385, -8130, 6320, -7215], z0: 300, z1: 450, material: uppakra_fabric, when: up1}
+      - {name: Сиденье_север_up1, rect: [5380, -7205, 6320, -6140], z0: 300, z1: 450, material: uppakra_fabric, when: up1}
+      - {name: Сиденье_север_край_up1, rect: [5380, -6140, 5620, -5940], z0: 300, z1: 450, material: uppakra_fabric, when: up1}
+      - {name: Спинка_запад_up1, rect: [3380, -7910, 3600, -7200], z0: 450, z1: 920, material: uppakra_fabric, when: up1}
+      - {name: Спинка_юг_1_up1, rect: [3380, -8130, 4295, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up1}
+      - {name: Спинка_юг_2_up1, rect: [4305, -8130, 5375, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up1}
+      - {name: Спинка_юг_3_up1, rect: [5385, -8130, 6320, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up1}
+      - {name: Спинка_восток_1_up1, rect: [6100, -7910, 6320, -7215], z0: 450, z1: 920, material: uppakra_fabric, when: up1}
+      - {name: Спинка_восток_2_up1, rect: [6100, -7205, 6320, -6150], z0: 450, z1: 920, material: uppakra_fabric, when: up1}
+      - {name: Ножка_1_up1, rect: [3281, -8229, 3339, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_2_up1, rect: [4271, -8229, 4329, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_3_up1, rect: [5351, -8229, 5409, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_4_up1, rect: [6361, -8229, 6419, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_5_up1, rect: [3281, -7279, 3339, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_6_up1, rect: [4271, -7279, 4329, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_7_up1, rect: [5411, -7279, 5469, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_8_up1, rect: [6361, -7229, 6419, -7171], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_9_up1, rect: [5411, -6029, 5469, -5971], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      - {name: Ножка_10_up1, rect: [6361, -6029, 6419, -5971], z0: 0, z1: 129, material: uppakra_leg, when: up1, cylinder: z}
+      # UPPÅKRA прямой: 1,5 места с подлокотником слева (восток) + 1,5 места + угловой модуль (закрытый конец у балкона)
+      - {name: База_юг_up2, rect: [3250, -8260, 6650, -7190], z0: 129, z1: 300, material: uppakra_fabric, when: up2}
+      - {name: Рама_юг_up2, rect: [3250, -8260, 6650, -8130], z0: 300, z1: 630, material: uppakra_fabric, when: up2}
+      - {name: Рама_запад_up2, rect: [3250, -8130, 3380, -7190], z0: 300, z1: 630, material: uppakra_fabric, when: up2}
+      - {name: Спинка_запад_up2, rect: [3380, -7910, 3600, -7200], z0: 450, z1: 920, material: uppakra_fabric, when: up2}
+      - {name: Подлокотник_восток_up2, rect: [6450, -8130, 6650, -7430], z0: 300, z1: 630, material: uppakra_fabric, when: up2}
+      - {name: Сиденье_восток_край_up2, rect: [6450, -7430, 6650, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up2}
+      - {name: Сиденье_1_up2, rect: [3380, -8130, 4295, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up2}
+      - {name: Спинка_юг_1_up2, rect: [3380, -8130, 4295, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up2}
+      - {name: Сиденье_2_up2, rect: [4305, -8130, 5375, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up2}
+      - {name: Спинка_юг_2_up2, rect: [4305, -8130, 5375, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up2}
+      - {name: Сиденье_3_up2, rect: [5385, -8130, 6450, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up2}
+      - {name: Спинка_юг_3_up2, rect: [5385, -8130, 6450, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up2}
+      - {name: Ножка_1_up2, rect: [3281, -8229, 3339, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up2, cylinder: z}
+      - {name: Ножка_2_up2, rect: [3281, -7279, 3339, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up2, cylinder: z}
+      - {name: Ножка_3_up2, rect: [4271, -8229, 4329, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up2, cylinder: z}
+      - {name: Ножка_4_up2, rect: [4271, -7279, 4329, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up2, cylinder: z}
+      - {name: Ножка_5_up2, rect: [5351, -8229, 5409, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up2, cylinder: z}
+      - {name: Ножка_6_up2, rect: [5351, -7279, 5409, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up2, cylinder: z}
+      - {name: Ножка_7_up2, rect: [6561, -8229, 6619, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up2, cylinder: z}
+      - {name: Ножка_8_up2, rect: [6561, -7279, 6619, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up2, cylinder: z}
+      # UPPÅKRA прямой: угловой модуль (закрытый конец у стола) + 1,5 места + 1,5 места с подлокотником справа (у балкона)
+      - {name: База_юг_up6, rect: [3250, -8260, 6650, -7190], z0: 129, z1: 300, material: uppakra_fabric, when: up6}
+      - {name: Рама_юг_up6, rect: [3250, -8260, 6650, -8130], z0: 300, z1: 630, material: uppakra_fabric, when: up6}
+      - {name: Подлокотник_запад_up6, rect: [3250, -8130, 3450, -7430], z0: 300, z1: 630, material: uppakra_fabric, when: up6}
+      - {name: Сиденье_запад_край_up6, rect: [3250, -7430, 3450, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up6}
+      - {name: Сиденье_1_up6, rect: [3450, -8130, 4515, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up6}
+      - {name: Спинка_юг_1_up6, rect: [3450, -8130, 4515, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up6}
+      - {name: Сиденье_2_up6, rect: [4525, -8130, 5595, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up6}
+      - {name: Спинка_юг_2_up6, rect: [4525, -8130, 5595, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up6}
+      - {name: Сиденье_3_up6, rect: [5605, -8130, 6520, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up6}
+      - {name: Спинка_юг_3_up6, rect: [5605, -8130, 6520, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up6}
+      - {name: Ножка_1_up6, rect: [3281, -8229, 3339, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up6, cylinder: z}
+      - {name: Ножка_2_up6, rect: [3281, -7279, 3339, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up6, cylinder: z}
+      - {name: Ножка_3_up6, rect: [4491, -8229, 4549, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up6, cylinder: z}
+      - {name: Ножка_4_up6, rect: [4491, -7279, 4549, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up6, cylinder: z}
+      - {name: Ножка_5_up6, rect: [5571, -8229, 5629, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up6, cylinder: z}
+      - {name: Ножка_6_up6, rect: [5571, -7279, 5629, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up6, cylinder: z}
+      - {name: Ножка_7_up6, rect: [6561, -8229, 6619, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up6, cylinder: z}
+      - {name: Ножка_8_up6, rect: [6561, -7279, 6619, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up6, cylinder: z}
+      - {name: Рама_восток_up6, rect: [6520, -8130, 6650, -7190], z0: 300, z1: 630, material: uppakra_fabric, when: up6}
+      - {name: Спинка_восток_up6, rect: [6300, -7910, 6520, -7200], z0: 450, z1: 920, material: uppakra_fabric, when: up6}
+      # UPPÅKRA прямой из двух модулей: 1,5 места с подлокотником слева + 1,5 места с подлокотником справа
+      - {name: База_юг_up4, rect: [3250, -8260, 5790, -7190], z0: 129, z1: 300, material: uppakra_fabric, when: up4}
+      - {name: Рама_юг_up4, rect: [3250, -8260, 5790, -8130], z0: 300, z1: 630, material: uppakra_fabric, when: up4}
+      - {name: Подлокотник_запад_up4, rect: [3250, -8130, 3450, -7430], z0: 300, z1: 630, material: uppakra_fabric, when: up4}
+      - {name: Сиденье_запад_край_up4, rect: [3250, -7430, 3450, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up4}
+      - {name: Подлокотник_восток_up4, rect: [5590, -8130, 5790, -7430], z0: 300, z1: 630, material: uppakra_fabric, when: up4}
+      - {name: Сиденье_восток_край_up4, rect: [5590, -7430, 5790, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up4}
+      - {name: Сиденье_1_up4, rect: [3450, -8130, 4515, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up4}
+      - {name: Спинка_юг_1_up4, rect: [3450, -8130, 4515, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up4}
+      - {name: Сиденье_2_up4, rect: [4525, -8130, 5590, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up4}
+      - {name: Спинка_юг_2_up4, rect: [4525, -8130, 5590, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up4}
+      - {name: Ножка_1_up4, rect: [3281, -8229, 3339, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up4, cylinder: z}
+      - {name: Ножка_2_up4, rect: [3281, -7279, 3339, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up4, cylinder: z}
+      - {name: Ножка_3_up4, rect: [4491, -8229, 4549, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up4, cylinder: z}
+      - {name: Ножка_4_up4, rect: [4491, -7279, 4549, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up4, cylinder: z}
+      - {name: Ножка_5_up4, rect: [5701, -8229, 5759, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up4, cylinder: z}
+      - {name: Ножка_6_up4, rect: [5701, -7279, 5759, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up4, cylinder: z}
+      # UPPÅKRA с шезлонгом: 1,5 места с подлокотником справа (у балкона) + шезлонг с подлокотником слева (у стола)
+      - {name: База_юг_up5, rect: [3250, -8260, 5790, -7190], z0: 129, z1: 300, material: uppakra_fabric, when: up5}
+      - {name: Рама_юг_up5, rect: [3250, -8260, 5790, -8130], z0: 300, z1: 630, material: uppakra_fabric, when: up5}
+      - {name: Подлокотник_запад_up5, rect: [3250, -8130, 3450, -7430], z0: 300, z1: 630, material: uppakra_fabric, when: up5}
+      - {name: Сиденье_запад_край_up5, rect: [3250, -7430, 3450, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up5}
+      - {name: Подлокотник_восток_up5, rect: [5590, -8130, 5790, -7430], z0: 300, z1: 630, material: uppakra_fabric, when: up5}
+      - {name: Сиденье_восток_край_up5, rect: [5590, -7430, 5790, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up5}
+      - {name: Сиденье_1_up5, rect: [3450, -8130, 4515, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up5}
+      - {name: Спинка_юг_1_up5, rect: [3450, -8130, 4515, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up5}
+      - {name: Сиденье_2_up5, rect: [4525, -8130, 5590, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up5}
+      - {name: Спинка_юг_2_up5, rect: [4525, -8130, 5590, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up5}
+      - {name: Ножка_1_up5, rect: [3281, -8229, 3339, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up5, cylinder: z}
+      - {name: Ножка_2_up5, rect: [3281, -7279, 3339, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up5, cylinder: z}
+      - {name: Ножка_3_up5, rect: [4491, -8229, 4549, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up5, cylinder: z}
+      - {name: Ножка_4_up5, rect: [4491, -7279, 4549, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up5, cylinder: z}
+      - {name: Ножка_5_up5, rect: [5701, -8229, 5759, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up5, cylinder: z}
+      - {name: База_шезлонг_up5, rect: [4520, -7190, 5790, -6460], z0: 129, z1: 300, material: uppakra_fabric, when: up5}
+      - {name: Сиденье_шезлонг_up5, rect: [4525, -7190, 5790, -6460], z0: 300, z1: 450, material: uppakra_fabric, when: up5}
+      - {name: Ножка_6_up5, rect: [5701, -6549, 5759, -6491], z0: 0, z1: 129, material: uppakra_leg, when: up5, cylinder: z}
+      - {name: Ножка_7_up5, rect: [4551, -6549, 4609, -6491], z0: 0, z1: 129, material: uppakra_leg, when: up5, cylinder: z}
+      # UPPÅKRA 340 с шезлонгом: угловой модуль (у балкона) + 1,5 места + шезлонг с подлокотником слева (у стола)
+      - {name: База_юг_up7, rect: [3250, -8260, 6650, -7190], z0: 129, z1: 300, material: uppakra_fabric, when: up7}
+      - {name: Рама_юг_up7, rect: [3250, -8260, 6650, -8130], z0: 300, z1: 630, material: uppakra_fabric, when: up7}
+      - {name: Рама_запад_up7, rect: [3250, -8130, 3380, -7190], z0: 300, z1: 630, material: uppakra_fabric, when: up7}
+      - {name: Спинка_запад_up7, rect: [3380, -7910, 3600, -7200], z0: 450, z1: 920, material: uppakra_fabric, when: up7}
+      - {name: Подлокотник_восток_up7, rect: [6450, -8130, 6650, -7430], z0: 300, z1: 630, material: uppakra_fabric, when: up7}
+      - {name: Сиденье_восток_край_up7, rect: [6450, -7430, 6650, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up7}
+      - {name: Сиденье_1_up7, rect: [3380, -8130, 4295, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up7}
+      - {name: Спинка_юг_1_up7, rect: [3380, -8130, 4295, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up7}
+      - {name: Сиденье_2_up7, rect: [4305, -8130, 5375, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up7}
+      - {name: Спинка_юг_2_up7, rect: [4305, -8130, 5375, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up7}
+      - {name: Сиденье_3_up7, rect: [5385, -8130, 6450, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up7}
+      - {name: Спинка_юг_3_up7, rect: [5385, -8130, 6450, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up7}
+      - {name: Ножка_1_up7, rect: [3281, -8229, 3339, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      - {name: Ножка_2_up7, rect: [3281, -7279, 3339, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      - {name: Ножка_3_up7, rect: [4271, -8229, 4329, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      - {name: Ножка_4_up7, rect: [4271, -7279, 4329, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      - {name: Ножка_5_up7, rect: [5351, -8229, 5409, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      - {name: Ножка_6_up7, rect: [5351, -7279, 5409, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      - {name: Ножка_7_up7, rect: [6561, -8229, 6619, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      - {name: База_шезлонг_up7, rect: [5380, -7190, 6650, -6460], z0: 129, z1: 300, material: uppakra_fabric, when: up7}
+      - {name: Сиденье_шезлонг_up7, rect: [5385, -7190, 6650, -6460], z0: 300, z1: 450, material: uppakra_fabric, when: up7}
+      - {name: Ножка_8_up7, rect: [6561, -6549, 6619, -6491], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      - {name: Ножка_9_up7, rect: [5411, -6549, 5469, -6491], z0: 0, z1: 129, material: uppakra_leg, when: up7, cylinder: z}
+      # UPPÅKRA угловой длинный: как up1, но у балкона 1,5 места с подлокотником справа вместо углового модуля
+      - {name: База_юг_up3, rect: [3250, -8260, 6670, -7190], z0: 129, z1: 300, material: uppakra_fabric, when: up3}
+      - {name: Рама_юг_up3, rect: [3250, -8260, 6670, -8130], z0: 300, z1: 630, material: uppakra_fabric, when: up3}
+      - {name: Подлокотник_запад_up3, rect: [3250, -8130, 3450, -7430], z0: 300, z1: 630, material: uppakra_fabric, when: up3}
+      - {name: Сиденье_запад_край_up3, rect: [3250, -7430, 3450, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up3}
+      - {name: Сиденье_1_up3, rect: [3450, -8130, 4515, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up3}
+      - {name: Спинка_юг_1_up3, rect: [3450, -8130, 4515, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up3}
+      - {name: Сиденье_2_up3, rect: [4525, -8130, 5595, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up3}
+      - {name: Спинка_юг_2_up3, rect: [4525, -8130, 5595, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up3}
+      - {name: Сиденье_3_up3, rect: [5605, -8130, 6540, -7190], z0: 300, z1: 450, material: uppakra_fabric, when: up3}
+      - {name: Спинка_юг_3_up3, rect: [5605, -8130, 6540, -7910], z0: 450, z1: 920, material: uppakra_fabric, when: up3}
+      - {name: База_север_up3, rect: [5600, -7190, 6670, -5940], z0: 129, z1: 300, material: uppakra_fabric, when: up3}
+      - {name: Рама_восток_up3, rect: [6540, -8130, 6670, -5940], z0: 300, z1: 630, material: uppakra_fabric, when: up3}
+      - {name: Подлокотник_север_up3, rect: [5840, -6140, 6540, -5940], z0: 300, z1: 630, material: uppakra_fabric, when: up3}
+      - {name: Сиденье_север_up3, rect: [5600, -7180, 6540, -6140], z0: 300, z1: 450, material: uppakra_fabric, when: up3}
+      - {name: Сиденье_север_край_up3, rect: [5600, -6140, 5840, -5940], z0: 300, z1: 450, material: uppakra_fabric, when: up3}
+      - {name: Спинка_восток_1_up3, rect: [6320, -7910, 6540, -7215], z0: 450, z1: 920, material: uppakra_fabric, when: up3}
+      - {name: Спинка_восток_2_up3, rect: [6320, -7205, 6540, -6150], z0: 450, z1: 920, material: uppakra_fabric, when: up3}
+      - {name: Ножка_1_up3, rect: [3281, -8229, 3339, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_2_up3, rect: [3281, -7279, 3339, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_3_up3, rect: [4491, -8229, 4549, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_4_up3, rect: [4491, -7279, 4549, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_5_up3, rect: [5571, -8229, 5629, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_6_up3, rect: [5571, -7279, 5629, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_7_up3, rect: [6581, -8229, 6639, -8171], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_8_up3, rect: [6581, -7279, 6639, -7221], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_9_up3, rect: [5631, -6029, 5689, -5971], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
+      - {name: Ножка_10_up3, rect: [6581, -6029, 6639, -5971], z0: 0, z1: 129, material: uppakra_leg, when: up3, cylinder: z}
 
   # Декоративная перегородка из вертикальных ламелей — отделяет гостиную (диван) от столовой (стол TABLE1).
   #   Ламели квадратные size × size, зазор между ними = size (шаг 2 × size), от пола до потолка 2850; дерево как у дверей (wood).
@@ -192,7 +370,7 @@ furniture:
     option:
       id: slats
       label: "Перегородка"
-      default: c31                 # под диван по умолчанию — угловой 3+1 (со слов 2026-12-06; было s4)
+      default: none                # по умолчанию перегородки нет (со слов 2026-12-23; было c31)
       choices:
         - {id: none, label: "Нет"}
         - {id: s4,  label: "Для 4 секций"}
@@ -200,6 +378,13 @@ furniture:
         - {id: c22, label: "Для углового 2+2"}
         - {id: c21, label: "Для углового 2+1"}
         - {id: c31, label: "Для углового 3+1"}
+        - {id: up1, label: "Для UPPÅKRA 320 × 232"}
+        - {id: up2, label: "Для UPPÅKRA прямого 340, подлокотник у стола"}
+        - {id: up6, label: "Для UPPÅKRA прямого 340, подлокотник у балкона"}
+        - {id: up3, label: "Для UPPÅKRA 342 × 232"}
+        - {id: up4, label: "Для UPPÅKRA прямого 254"}
+        - {id: up5, label: "Для UPPÅKRA с шезлонгом 254"}
+        - {id: up7, label: "Для UPPÅKRA с шезлонгом 340"}
     slats:
       size: 100                 # толщина ламели = зазор, мм (по умолчанию)
       min: 50                   # слайдер в просмотрщике
@@ -214,6 +399,13 @@ furniture:
         - {when: c22, x: 5825, y: -8260, cover: 2560}   # край спинки 5810 + 15
         - {when: c21, x: 5825, y: -8260, cover: 1880}
         - {when: c31, x: 6505, y: -8260, cover: 1880}   # край спинки 6490 + 15
+        - {when: up1, x: 6465, y: -8260, cover: 2320}   # край спинки 6450 + 15; стол и стулья едут следом (follow)
+        - {when: up2, x: 6665, y: -8260, cover: 1070}   # край 6650 + 15
+        - {when: up6, x: 6665, y: -8260, cover: 1070}   # край 6650 + 15
+        - {when: up3, x: 6685, y: -8260, cover: 2320}   # край 6670 + 15
+        - {when: up4, x: 5805, y: -8260, cover: 1070}   # край 5790 + 15
+        - {when: up5, x: 5805, y: -8260, cover: 1800}   # на глубину шезлонга
+        - {when: up7, x: 6665, y: -8260, cover: 1800}
 
   # Шкаф рядом с нишей холодильника (мебель, не встроенное): внутри 740 (как ниша) + 2 стенки по 18 = 776 снаружи,
   # глубина 730 (вровень с выступающим холодильником; ниша 600 → шкаф выступает на 130), высота 2240; две распашные двери по ~384 (петли по краям, ручки у стыка), дерево как у дверей.
@@ -667,6 +859,8 @@ furniture:
   #   поле детали stadium: true). Раздвигается вдоль перегородки SLATS1 — на север (со слов): южный край −8005 у стены
   #   остаётся, северный −6855 → −6305. Ножки и царга идут с половинами (допущение): северные ножки и северная царга
   #   сдвигаются на 550, западная/восточная царга удлиняются; южные ножки и южная царга — общие.
+  # 2026-12-23: диван по умолчанию up7 без перегородки → координаты стола и стульев +45 (отсчёт от края 6650 вместо 6605,
+  #   отступы от дивана / ламелей во всех вариантах прежние); центр теперь (7450, −7430).
   - id: TABLE1
     desc: "Стол IKEA SKANSNÄS раздвижной, круглый Ø115 (до 170), выс. 75, коричневый бук (условно)"
     room: LDK
@@ -675,23 +869,23 @@ furniture:
     follow: [SOFA1, SLATS1]
     parts:
       # общее (южная половина)
-      - {name: Ножка_ЮЗ,          rect: [7065, -7770, 7110, -7725], z0: 0, z1: 725, material: table_beech}
-      - {name: Ножка_ЮВ,          rect: [7700, -7770, 7745, -7725], z0: 0, z1: 725, material: table_beech}
-      - {name: Царга_юг,          rect: [7110, -7770, 7700, -7750], z0: 645, z1: 725, material: table_beech}
+      - {name: Ножка_ЮЗ,          rect: [7110, -7770, 7155, -7725], z0: 0, z1: 725, material: table_beech}
+      - {name: Ножка_ЮВ,          rect: [7745, -7770, 7790, -7725], z0: 0, z1: 725, material: table_beech}
+      - {name: Царга_юг,          rect: [7155, -7770, 7745, -7750], z0: 645, z1: 725, material: table_beech}
       # сложен: круг Ø1150
-      - {name: Столешница,        rect: [6830, -8005, 7980, -6855], z0: 725, z1: 750, material: table_beech, cylinder: z, when: false}
-      - {name: Ножка_СЗ,          rect: [7065, -7135, 7110, -7090], z0: 0, z1: 725, material: table_beech, when: false}
-      - {name: Ножка_СВ,          rect: [7700, -7135, 7745, -7090], z0: 0, z1: 725, material: table_beech, when: false}
-      - {name: Царга_север,       rect: [7110, -7110, 7700, -7090], z0: 645, z1: 725, material: table_beech, when: false}
-      - {name: Царга_запад,       rect: [7065, -7725, 7085, -7135], z0: 645, z1: 725, material: table_beech, when: false}
-      - {name: Царга_восток,      rect: [7725, -7725, 7745, -7135], z0: 645, z1: 725, material: table_beech, when: false}
+      - {name: Столешница,        rect: [6875, -8005, 8025, -6855], z0: 725, z1: 750, material: table_beech, cylinder: z, when: false}
+      - {name: Ножка_СЗ,          rect: [7110, -7135, 7155, -7090], z0: 0, z1: 725, material: table_beech, when: false}
+      - {name: Ножка_СВ,          rect: [7745, -7135, 7790, -7090], z0: 0, z1: 725, material: table_beech, when: false}
+      - {name: Царга_север,       rect: [7155, -7110, 7745, -7090], z0: 645, z1: 725, material: table_beech, when: false}
+      - {name: Царга_запад,       rect: [7110, -7725, 7130, -7135], z0: 645, z1: 725, material: table_beech, when: false}
+      - {name: Царга_восток,      rect: [7770, -7725, 7790, -7135], z0: 645, z1: 725, material: table_beech, when: false}
       # раздвинут: 1150 × 1700 (вставка 550), северная половина +550
-      - {name: Столешница_разд,   rect: [6830, -8005, 7980, -6305], z0: 725, z1: 750, material: table_beech, cylinder: z, stadium: true, when: true}
-      - {name: Ножка_СЗ_разд,     rect: [7065, -6585, 7110, -6540], z0: 0, z1: 725, material: table_beech, when: true}
-      - {name: Ножка_СВ_разд,     rect: [7700, -6585, 7745, -6540], z0: 0, z1: 725, material: table_beech, when: true}
-      - {name: Царга_север_разд,  rect: [7110, -6560, 7700, -6540], z0: 645, z1: 725, material: table_beech, when: true}
-      - {name: Царга_запад_разд,  rect: [7065, -7725, 7085, -6585], z0: 645, z1: 725, material: table_beech, when: true}
-      - {name: Царга_восток_разд, rect: [7725, -7725, 7745, -6585], z0: 645, z1: 725, material: table_beech, when: true}
+      - {name: Столешница_разд,   rect: [6875, -8005, 8025, -6305], z0: 725, z1: 750, material: table_beech, cylinder: z, stadium: true, when: true}
+      - {name: Ножка_СЗ_разд,     rect: [7110, -6585, 7155, -6540], z0: 0, z1: 725, material: table_beech, when: true}
+      - {name: Ножка_СВ_разд,     rect: [7745, -6585, 7790, -6540], z0: 0, z1: 725, material: table_beech, when: true}
+      - {name: Царга_север_разд,  rect: [7155, -6560, 7745, -6540], z0: 645, z1: 725, material: table_beech, when: true}
+      - {name: Царга_запад_разд,  rect: [7110, -7725, 7130, -6585], z0: 645, z1: 725, material: table_beech, when: true}
+      - {name: Царга_восток_разд, rect: [7770, -7725, 7790, -6585], z0: 645, z1: 725, material: table_beech, when: true}
 
   # Стулья IKEA SKANSNÄS, коричневый бук (арт. 705.632.42), 4 шт. IKEA: ширина 480, глубина 510, высота 780,
   #   сиденье 470 × 420, высота сиденья 470. Рама — массив бука, спинка — гнутый шпон бука (в модели плоская панель),
@@ -725,13 +919,13 @@ furniture:
         - {name: Сиденье,       rect: [-235,   5,  235, 450], z0: 440, z1: 470, material: chair_cord}
         - {name: Спинка,        rect: [-240, 490,  240, 510], z0: 560, z1: 780, material: table_beech}
       places:
-        - {name: Стул_юг,          at: [7405, -7680], face: n}
-        - {name: Стул_запад,       at: [7310, -7430], face: e, when: false}
-        - {name: Стул_восток,      at: [7500, -7430], face: w, when: false}
-        - {name: Стул_север,       at: [7405, -7180], face: s, when: false}
-        - {name: Стул_запад_разд,  at: [7310, -7155], face: e, when: true}
-        - {name: Стул_восток_разд, at: [7500, -7155], face: w, when: true}
-        - {name: Стул_север_разд,  at: [7405, -6630], face: s, when: true}
+        - {name: Стул_юг,          at: [7450, -7680], face: n}
+        - {name: Стул_запад,       at: [7355, -7430], face: e, when: false}
+        - {name: Стул_восток,      at: [7545, -7430], face: w, when: false}
+        - {name: Стул_север,       at: [7450, -7180], face: s, when: false}
+        - {name: Стул_запад_разд,  at: [7355, -7155], face: e, when: true}
+        - {name: Стул_восток_разд, at: [7545, -7155], face: w, when: true}
+        - {name: Стул_север_разд,  at: [7450, -6630], face: s, when: true}
 
   # Шторы у балконной двери D8 (стена E5, внутренняя грань x 3250; гостиная от y −4500 у перегородки I6 до −8260 у южной стены).
   #   Один двойной карниз IKEA VIDGA на всю стену 3760, крепится к потолку (2850): общие потолочные кронштейны держат оба
@@ -1347,7 +1541,7 @@ furniture:
   #   нижней панели (снизу двери не видно, со стремянки подцепить пальцами), верх 2845 (до потолка 5). Зазоры 3 до стен,
   #   4 между дверьми → по 545. Петли на вертикальных брусках у стен, открываются наружу на 90° — каждая кликом отдельно.
   #   При глубине 1000 открытые двери западной (до x 4795) и восточной (от x 4755) заходят друг на друга на 40 — одновременно обе пары не открыть.
-  # Под антресолями — двери D2 и D5 (до 2100), на восточную наезжает и D3 (до 2100) — ниже низа 2332.
+  # Под антресолями — двери D2 (до 2100) и D5 (до 2220), на восточную наезжает и D3 (до 2220) — ниже низа 2332.
   - id: MEZZ1
     desc: "Антресоль в холле у западной стены (спальня 1), 110×100×51.8 до потолка: каркас из брусков 20×25, снизу белая ЛДСП 18 (выступает на 34 перед дверьми), сверху фанера 5, 2 распашные двери из белой ЛДСП без ручек; бруски и фанера белые"
     room: HALL

@@ -261,6 +261,26 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
         sh = b.get("shelves")
         if sh is not None and not (isinstance(sh, int) and 0 <= sh <= 10):
             errors.append(f"встроенное {bid}: shelves — число полок в полом корпусе (0…10)")
+        bl = b.get("bottom_layers")
+        if bl is not None and not (type(bl) is int and 1 <= bl <= 3 and sh is not None):
+            errors.append(f"встроенное {bid}: bottom_layers — число листов дна (1…3), только у полого корпуса (shelves)")
+        span = r[2] - r[0] if b["front"] in ("north", "south") else r[3] - r[1]
+        dw, nd = b.get("door_widths"), int(b.get("doors", 2))
+        if dw is not None and not (isinstance(dw, list) and len(dw) == nd and all(isinstance(w, (int, float)) and w > 20 for w in dw)
+                                   and abs(sum(dw) - (span - (36 if b.get("end_panels") else 0))) <= 1):
+            errors.append(f"встроенное {bid}: door_widths — ширины секций, мм, по одной на створку, сумма = ширина фасада")
+        ns = b.get("no_shelf_doors")
+        if ns is not None and not (isinstance(ns, list) and all(isinstance(k, int) and 1 <= k <= nd for k in ns)):
+            errors.append(f"встроенное {bid}: no_shelf_doors — номера створок 1…{nd}")
+        if b.get("open_top") and sh is None:
+            errors.append(f"встроенное {bid}: open_top — только у полого корпуса (shelves)")
+        if b.get("type") == "sink":
+            nt = b.get("notch")
+            if nt is not None and not (isinstance(nt, dict) and 0 < nt.get("width", 0) < span and nt.get("depth", 0) > 0):
+                errors.append(f"встроенное {bid}: notch = {{width, depth}} > 0, уже мойки")
+            if not any(s.get("type") == "slab" and s["rect"][0] < r[0] and s["rect"][1] < r[1] and s["rect"][2] > r[2]
+                       and s["rect"][3] > r[3] for s in bi["builtin"]):
+                errors.append(f"встроенное {bid}: мойка должна целиком лежать в столешнице (type: slab)")
         fd = b.get("front_drop")
         if fd is not None and not (isinstance(fd, (int, float)) and 0 <= fd < 100):
             errors.append(f"встроенное {bid}: front_drop — на сколько фасады ниже дна корпуса, мм (0…100)")

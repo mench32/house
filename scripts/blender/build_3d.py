@@ -19,13 +19,14 @@ RENDER_DIR = pathlib.Path(argv[2]) if len(argv) > 2 else None
 G = json.loads(GEO.read_text())
 S = 0.001  # mm → m
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
+from gen.sink import outline as sink_outline     # noqa: E402 — контур мойки (вырез и чаша)
 from gen.sneaker import rings as sneaker_rings   # noqa: E402 — условный кроссовок (общая геометрия с проверками)
 
 LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("builtin", "3 Встроенное"), ("furniture", "4 Мебель"),
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "65"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "71"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -232,6 +233,19 @@ def apply_materials(mats, assign, highlight=False):
         elif kind == "glass":   keys, var = [f"openings.{ob['id']}.glass", "openings.glass"], None
         elif kind == "leaf":    keys, var = [f"openings.{ob['id']}.leaf", "openings.leaf"], None
         elif kind == "hardware": keys, var = [f"openings.{ob['id']}.hardware", "openings.hardware"], None
+        elif kind == "builtin_sink": keys, var = [f"builtin.{ob['id']}.sink", "builtin.sink"], None
+        elif kind == "builtin_body" and ob.get("gap") and resolve(assign, [f"builtin.{ob['id']}.gap"]):
+            keys, var = [f"builtin.{ob['id']}.gap"], None
+        elif kind == "builtin_body" and ob.get("edge") and resolve(assign, [f"builtin.{ob['id']}.edge"]):
+            # carcass panel with differently coloured outside: ob["edge"] — directions of the faces that get it, or "all"
+            body = mats.get(resolve(assign, [f"builtin.{ob['id']}.body", "builtin.body"]), None)
+            edge = mats.get(resolve(assign, [f"builtin.{ob['id']}.edge"]), None)
+            dirs = {"north": (0, 1, 0), "south": (0, -1, 0), "east": (1, 0, 0), "west": (-1, 0, 0), "up": (0, 0, 1)}
+            ds = None if ob["edge"] == "all" else [Vector(dirs[e]) for e in ob["edge"].split(",")]
+            ob.data.materials.clear()
+            for x in (body, edge): ob.data.materials.append(x)
+            for poly in ob.data.polygons: poly.material_index = 1 if ds is None or any(poly.normal.dot(d) > 0.5 for d in ds) else 0
+            continue
         elif kind == "builtin_body":  keys, var = [f"builtin.{ob['id']}.body", "builtin.body"], None
         elif kind == "builtin_front": keys, var = [f"builtin.{ob['id']}.front", "builtin.front"], None
         elif kind == "builtin_plinth": keys, var = [f"builtin.{ob['id']}.plinth", "builtin.plinth",
@@ -596,11 +610,15 @@ def _strip_front(r, f, t):
     return (x0 + t, y0, x1, y1), (x0, y0, x0 + t, y1)
 
 
-def _hollow(name, body, f, z0, z1, shelves, t, coll, props, partitions=(), empty=()):
+def _hollow(name, body, f, z0, z1, shelves, t, coll, props, partitions=(), empty=(), bottoms=1, gap_above=False, top=True):
     """Open-front carcass behind the doors: two sides, bottom, top, back (all t thick) and `shelves` shelves
     spaced equally between bottom and top (full inner depth). partitions — along-axis centres of vertical
     partitions (full inner height and depth); shelves are cut between them. empty — indices of sections
-    (from the low-coordinate end, split by partitions) left without shelves (e.g. behind a built-in oven)."""
+    (from the low-coordinate end, split by partitions) left without shelves (e.g. behind a built-in oven).
+    Walls (not shelves, not the back) carry edge=<front side>: finish builtin.<id>.edge colours their front edges
+    and the outer faces of the two sides; gap_above — also the top face (seen through the grip gap)."""
+    wall = {**props, "edge": f}
+    zb = z0 + bottoms * t                             # top of the bottom panel (bottoms sheets of t, stacked upwards)
     back_side = {"north": "south", "south": "north", "east": "west", "west": "east"}[f]
     inner, back = _strip_front(body, back_side, t)
     x0, y0, x1, y1 = inner
@@ -610,25 +628,28 @@ def _hollow(name, body, f, z0, z1, shelves, t, coll, props, partitions=(), empty
         sides = [(x0, y0, x1, y0 + t), (x0, y1 - t, x1, y1)]; inner = (x0, y0 + t, x1, y1 - t)
     prism(f"{name}_задняя", _rect(*back), [], z0, z1, coll, props)
     for i, sr in enumerate(sides):
-        prism(f"{name}_бок{i + 1}", _rect(*sr), [], z0, z1, coll, props)
-    prism(f"{name}_дно", _rect(*inner), [], z0, z0 + t, coll, props)
-    prism(f"{name}_верх", _rect(*inner), [], z1 - t, z1, coll, props)
+        outer = (("west", "east") if f in ("north", "south") else ("south", "north"))[i]
+        prism(f"{name}_бок{i + 1}", _rect(*sr), [], z0, z1, coll, {**wall, "edge": f"{f},{outer}"})
+    for i in range(bottoms):
+        prism(f"{name}_дно{i + 1 if bottoms > 1 else ''}", _rect(*inner), [], z0 + i * t, z0 + (i + 1) * t, coll, wall)
+    if top:
+        prism(f"{name}_верх", _rect(*inner), [], z1 - t, z1, coll, {**wall, "edge": f"{f},up"} if gap_above else wall)
     along_x = f in ("north", "south")
     x0, y0, x1, y1 = inner
     cuts = sorted(partitions)
     for k, c in enumerate(cuts):
         pr = (c - t / 2, y0, c + t / 2, y1) if along_x else (x0, c - t / 2, x1, c + t / 2)
-        prism(f"{name}_перегородка{k + 1}", _rect(*pr), [], z0 + t, z1 - t, coll, props)
+        prism(f"{name}_перегородка{k + 1}", _rect(*pr), [], zb, z1 - t if top else z1, coll, wall)
     a0, a1 = (x0, x1) if along_x else (y0, y1)
     bounds = [a0] + [v for c in cuts for v in (c - t / 2, c + t / 2)] + [a1]
-    step = (z1 - z0 - 2 * t - shelves * t) / (shelves + 1)    # equal clear gaps between bottom, shelves and top
+    step = (z1 - t - zb - shelves * t) / (shelves + 1)    # equal clear gaps between bottom, shelves and top
     for j in range(len(bounds) // 2):
         if j in empty:
             continue
         s0, s1 = bounds[2 * j], bounds[2 * j + 1]
         sr = (s0, y0, s1, y1) if along_x else (x0, s0, x1, s1)
         for k in range(shelves):
-            sz = z0 + t + (k + 1) * step + k * t
+            sz = zb + (k + 1) * step + k * t
             suf = f"{k + 1}" if len(bounds) == 2 else f"{j + 1}_{k + 1}"
             prism(f"{name}_полка{suf}", _rect(*sr), [], sz, sz + t, coll, props)
 
@@ -666,10 +687,15 @@ def _drawers(name, r, f, cnt, dgap, z0, z1, face, out, coll, props, recess=None,
         for ob in parts:
             ob.hide_render = True; ob.hide_set(True)
         if k and recess is not None:                  # strip of the body behind the gap above this drawer
-            prism(f"{name}_щель{k}", _rect(*recess), [], d1, d1 + dgap, coll, {**bp, "kind": "builtin_body"})
+            prism(f"{name}_щель{k}", _rect(*recess), [], d1, d1 + dgap, coll, {**bp, "kind": "builtin_body", "edge": "all"})
+            # thin floor of the gap (up to the back of the fronts) — hides the white inside of the carcass
+            fl = ((x0, min(y0, recess[1]), x1, max(y1, recess[3])) if along_x else (min(x0, recess[0]), y0, max(x1, recess[2]), y1))
+            fl, _ = _strip_front(fl, f, (y1 - y0) if along_x else (x1 - x0))
+            prism(f"{name}_щель{k}_низ", _rect(*fl), [], d1 - 2, d1, coll, {**bp, "kind": "builtin_body", "edge": "all"})
 
 
-def _fronts(name, strip, f, n, z0, z1, coll, props, gap=3, hinges=None, key=None, drawers=None, drawer_gap=30, body=None):
+def _fronts(name, strip, f, n, z0, z1, coll, props, gap=3, hinges=None, key=None, drawers=None, drawer_gap=30, body=None,
+            widths=None):
     """n equal doors in the front strip. hinges — per door, left to right as seen standing in front of the fronts:
     left | right — hinge side, the door opens 90° outward around its outer hinge edge (viewer: click toggles
     key:<door no.>, both positions are built; the open one is not in Blender renders); none — fixed.
@@ -678,13 +704,15 @@ def _fronts(name, strip, f, n, z0, z1, coll, props, gap=3, hinges=None, key=None
     x0, y0, x1, y1 = strip
     along_x = f in ("north", "south")
     a0, a1 = (x0, x1) if along_x else (y0, y1)
-    w = (a1 - a0 - gap * (n + 1)) / n
+    ws = [(a1 - a0 - gap * (n + 1)) * q / sum(widths or [1] * n) for q in (widths or [1] * n)]   # по порядку слева направо
     rev = f in ("north", "west")                      # viewer's left-to-right runs against the axis
     face, out = {"east": (x1, 1), "west": (x0, -1), "north": (y1, 1), "south": (y0, -1)}[f]
     t = (x1 - x0) if not along_x else (y1 - y0)       # door thickness
     rects = []
+    s1 = a0
     for i in range(n):
-        s0 = a0 + gap + i * (w + gap); s1 = s0 + w
+        w = ws[n - 1 - i if rev else i]
+        s0 = s1 + gap; s1 = s0 + w
         r = (s0, y0, s1, y1) if along_x else (x0, s0, x1, s1)
         no = n - i if rev else i + 1                  # door number, left to right facing the fronts
         h = hinges[no - 1] if hinges else "none"
@@ -714,11 +742,11 @@ def _fronts(name, strip, f, n, z0, z1, coll, props, gap=3, hinges=None, key=None
     return rects
 
 
-def _partitions(doors, gap=3):
+def _partitions(doors, gap=3, bare=()):
     """Carcass partitions from the doors (axis order): at every door hinge edge that is not at either end of the
     run (a hinge needs a panel to sit on; at the run ends that is the carcass side), and between a door that opens
     and one that does not (the fixed one closes its own section, e.g. a built-in oven). Returns (along-axis centres,
-    indices of sections that have only fixed doors — no shelves there)."""
+    indices of sections without shelves: only fixed doors, or doors listed in bare by number)."""
     lo_end = min(d["s0"] for d in doors); hi_end = max(d["s1"] for d in doors)
     cuts = set()
     for d in doors:
@@ -735,6 +763,8 @@ def _partitions(doors, gap=3):
     for j in range(len(bounds) - 1):
         sec = [d for d in seq if bounds[j] < (d["s0"] + d["s1"]) / 2 < bounds[j + 1]]
         if sec and all(d["hinge"] == "none" for d in sec) and any(e["hinge"] != "none" for e in seq):
+            empty.append(j)
+        elif sec and all(d["no"] in bare for d in sec):
             empty.append(j)
     return cuts, empty
 
@@ -793,8 +823,17 @@ def build_builtin(root, data):
         if t == "panel":                              # thin wall panel (backsplash): world UVs, image X along the wall
             prism(f"Панель_{b['id']}", _rect(*r), [], z0, z1, coll, {"kind": "builtin_panel", **base})
         elif t == "slab":
-            ob = prism(f"Столешница_{b['id']}", _rect(*r), [], z0, z1, coll, {"kind": "builtin_top", **base})
+            cut = [sink_outline(q) for q in data if q.get("type") == "sink" and r[0] < q["rect"][0] and r[1] < q["rect"][1]
+                   and r[2] > q["rect"][2] and r[3] > q["rect"][3]]
+            ob = prism(f"Столешница_{b['id']}", _rect(*r), cut, z0, z1, coll, {"kind": "builtin_top", **base})
             _slab_uv(ob, r, f)
+        elif t == "sink":                             # undermount bowl: wall ring + bottom + drain (cut in the slab — above)
+            sp = {"kind": "builtin_sink", **base}
+            inn, outr = sink_outline(b), sink_outline(b, 3)
+            prism(f"Мойка_{b['id']}_стенки", outr, [inn], z0, z1, coll, sp)
+            prism(f"Мойка_{b['id']}_дно", inn, [], z0, z0 + 3, coll, sp)
+            cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+            cylinder(f"Мойка_{b['id']}_слив", (cx - 45, cy - 45, cx + 45, cy + 45), z0 + 3, z0 + 6, "z", coll, sp)
         elif t == "niche":
             nz = z0 + b["niche_height"]
             along_x = f in ("north", "south")
@@ -808,23 +847,38 @@ def build_builtin(root, data):
             _fronts(f"Фасад_{b['id']}", strip, f, 2, nz, z1, coll, {"kind": "builtin_front", **base})
         else:                                         # cabinet / wardrobe
             pl = b.get("plinth", 0)
+            full = r
+            if b.get("end_panels"):                   # side panels up to the door faces and the countertop; the rest between them
+                x0, y0, x1, y1 = r
+                if f in ("north", "south"):
+                    ep = [(x0, y0, x0 + T, y1), (x1 - T, y0, x1, y1)]; r = (x0 + T, y0, x1 - T, y1)
+                else:
+                    ep = [(x0, y0, x1, y0 + T), (x0, y1 - T, x1, y1)]; r = (x0, y0 + T, x1, y1 - T)
+                for i, sr in enumerate(ep):
+                    prism(f"Панель_{b['id']}_бок{i + 1}", _rect(*sr), [], z0 + pl, z1, coll, {"kind": "builtin_body", "edge": "all", **base})
             body, strip = _strip_front(r, f, T)
             if pl:                                    # recessed plinth: plinth_recess mm behind the door faces (default 18 + 60)
-                pb, _ = _strip_front(body, f, b.get("plinth_recess", T + 60) - T)
+                pb, _ = _strip_front(full, f, b.get("plinth_recess", T + 60))
                 prism(f"Цоколь_{b['id']}", _rect(*pb), [], z0, z0 + pl, coll, {"kind": "builtin_plinth", **base})
             gg = b.get("grip_gap", 0)                 # handleless: fronts stop gg below the top, body recessed there
             fd = b.get("front_drop", 0)               # handleless wall units: fronts hang fd below the body
             doors = _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1 - gg + 3 if gg else z1, coll,
                             {"kind": "builtin_front", **base}, hinges=b.get("hinges"), key=b["id"],
-                            drawers=b.get("drawers"), drawer_gap=b.get("drawer_gap", gg or 30), body=body)
+                            drawers=b.get("drawers"), drawer_gap=b.get("drawer_gap", gg or 30), body=body, widths=b.get("door_widths"))
             bz1 = z1 - gg                             # body top (below the grip gap)
             if gg:
-                gb, _ = _strip_front(body, f, 20)
-                prism(f"Корпус_{b['id']}_щель", _rect(*gb), [], z1 - gg, z1, coll, {"kind": "builtin_body", **base})
+                gp = {"kind": "builtin_body", "edge": "all", "gap": 1, **base}
+                gb, lip = _strip_front(body, f, 20)
+                if b.get("open_top"):                 # angle profile: back wall of the gap + its floor; no block behind it
+                    _, gb = _strip_front(gb, f, T)
+                    prism(f"Корпус_{b['id']}_щель_низ", _rect(*lip), [], z1 - gg - 2, z1 - gg + 1, coll, gp)
+                prism(f"Корпус_{b['id']}_щель", _rect(*gb), [], z1 - gg, z1, coll, gp)
             if b.get("shelves") is not None:          # hollow body: sides, bottom, top, back (T) + equal shelves inside
-                cuts, empty = _partitions(doors)
+                cuts, empty = _partitions(doors, bare=b.get("no_shelf_doors") or ())
                 _hollow(f"Корпус_{b['id']}", body, f, z0 + pl + fd, bz1, int(b["shelves"]), T, coll,
-                        {"kind": "builtin_body", **base}, partitions=cuts, empty=empty)
+                        {"kind": "builtin_body", **base}, partitions=cuts, empty=empty,
+                        bottoms=int(b.get("bottom_layers", 1)), gap_above=bool(gg),
+                        top=not b.get("open_top"))
             else:
                 prism(f"Корпус_{b['id']}", _rect(*body), [], z0 + pl + fd, bz1, coll, {"kind": "builtin_body", **base})
             if b.get("handles"):

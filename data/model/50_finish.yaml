@@ -24,6 +24,7 @@
 #   openings.leaf, openings.<id>.leaf (полотна дверей), openings.windowsill / openings.<id>.windowsill, openings.hardware / openings.<id>.hardware (ручки), floor.threshold (пол в дверных проёмах), railing
 #   skirting / skirting.<room> — вертикальные грани плинтуса; skirting.top / skirting.<room>.top — верхняя грань
 #   builtin.body / builtin.front / builtin.<id>.body / builtin.<id>.front (встроенная мебель)
+#   builtin.<id>.edge — передние кромки стенок полого корпуса, кроме полок, наружные грани боков и полосы за щелями под пальцы (нет ключа → как корпус)
 #   builtin.top (столешницы), builtin.panel (панели на стене: фартук)
 #   мебель (40_furniture.yaml): материал задаётся прямо в части (material: <id>)
 # ─────────────────────────────────────────────────────────────
@@ -78,6 +79,8 @@ materials:
   mattress:    {color: "#EEEDEA", roughness: 0.9, src: assumed}
   table_beech: {color: "#6E5340", roughness: 0.5, src: assumed}       # IKEA SKANSNÄS шпон бука коричневый — условно
   chair_cord:  {color: "#D8CCB4", roughness: 0.9, src: assumed}       # сиденье SKANSNÄS: плетение из бумажного шнура (цвет по фото, условно)
+  uppakra_fabric: {color: "#A8A296", roughness: 0.95, src: ikea}   # UPPÅKRA Johanneshov коричнево-бежевый (цвет из конфигуратора)
+  uppakra_leg:    {color: "#3A2C22", roughness: 0.5, src: assumed}  # ножки UPPÅKRA, тёмное дерево
   sofa_fabric:                                                       # IKEA GUNNARED тёмно-серый (текстура сгенерирована)
     color: "#515356"
     texture: textures/gunnared_dark_grey.png   # scripts/13_fabric_texture.py
@@ -102,6 +105,9 @@ materials:
                      texture_origin_mm: [3485, 590], emission_texture: true, emission_strength: 1.0, src: generated}
   washer_white:     {color: "#F2F2F0", roughness: 0.3, src: assumed}    # стиральная машина Bosch WGG244ZCGR — белая
   washer_glass:     {color: "#2A2F35", roughness: 0.05, src: assumed}   # стекло люка (тёмное, условно)
+  sink_steel:       {color: "#A9ABAC", metallic: 0.3, roughness: 0.3, src: photo}      # мойка SINK1, поддон под ней — нержавейка
+  tap_chrome:       {color: "#CDD0D2", metallic: 0.3, roughness: 0.15, src: photo}     # смеситель — хром (metallic 0.3: при 1 в просмотрщике почти чёрный)
+  sink_pipe:        {color: "#EDEDEB", roughness: 0.5, src: photo}    # сифон — белый пластик
   dishwasher_steel: {color: "#B8BBBE", roughness: 0.3, src: assumed}    # посудомойка DW1 — нержавейка (корпус, внутренняя дверь)
   coffee_silver:    {color: "#BFC2C5", metallic: 0.7, roughness: 0.35, src: assumed}   # кофемашина COFFEE1, крышка вафельницы WAFFLE1 — серебристый (условно)
   hob_glass:        {color: "#0B0B0C", roughness: 0.05, src: user}      # варочная панель / дверь духовки — чёрное стекло, глянец
@@ -171,12 +177,18 @@ assign:
   builtin.handle: frame_black              # ручки встроенных шкафов — чёрные, как у шкафа CAB1
   builtin.top: marble_kitchen_top          # столешницы (прежний вариант: countertop — тёмное фото photos/countertop.png)
   builtin.panel: marble_kitchen            # фартук
-  builtin.KB1.body: wood                   # нижние шкафы кухни — как двери
+  builtin.KB1.body: ldsp_white             # нижние шкафы кухни: корпус внутри, полки с кромками, короба ящиков — белые (со слов 2026-12-23)
+  builtin.KB1.edge: wood                   # передние кромки стенок, наружные бока, полосы за щелями под пальцы — как двери
   builtin.KB1.front: wood
-  builtin.KB2.body: wood
+  builtin.KB2.body: ldsp_white
+  builtin.KB2.edge: wood
+  builtin.KB2.gap: hardware_black          # щель под пальцы — чёрный профиль (по фото 2026-12-23)
+  builtin.sink: sink_steel                 # мойка
   builtin.KB2.front: wood
   builtin.KB1.plinth: plinth_light_grey    # цоколь (утопленная планка внизу) — очень светло-серый
   builtin.KB2.plinth: plinth_light_grey
   builtin.RF.body: wood                    # ниша холодильника и шкафчик над ней — как двери
   builtin.RF.front: wood
   # верхние шкафы KU1, KU2 — серые (builtin.body / builtin.front); фото поверхности ждём, пока тот же серый
+  builtin.KU2.body: ldsp_white             # корпус внутри и полки с кромками — белые (со слов 2026-12-23)
+  builtin.KU2.edge: wardrobe_grey          # передние кромки стенок — серые, как двери (со слов 2026-12-23)

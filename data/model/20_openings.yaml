@@ -52,14 +52,19 @@ openings:
   #   лестничная площадка) откос 250 − 70 = 180; закрытое полотно — в коробке, открытое — от её грани в квартиру.
   # По умолчанию (со слов 2026-12-06): входная D1 и балконная D7 закрыты (leaf: closed), кликом открываются.
   - {id: D1, desc: "Вход",                      wall: P1, offset: 6810, width: 910,  template: door_entrance, hinge: start, swing: right, leaf: closed, height: 2270, reveal: {side: left, depth: 180}, handle: lever, src: user, assumed: [width, reveal]}
+  # D3–D6 (2026-12-23, размеры ПОЛОТЕН с наклеек на дверях, со слов): D3 810 × 2160, D4 860 × 2160, D5 820 × 2160, D6 920 × 2170.
+  #   Проём считается от полотна. Распашные: ширина + 2 × 50 (рама), высота + 50 (рама) + 10 (зазор снизу) → D3 910, D4 960, D5 920, высота 2220.
+  #   D6 (полотно висит на стене, в 3D перекрывает проём по 30 с боков, низ на 10, верх на 20 выше проёма): 920 − 60 = 860, 2170 − 10 = 2160.
+  #   Рама 50, зазоры, перекрытие и положение вдоль стены — допущения. На месте оставлен край у ближнего угла: D3 — 50 до стены
+  #   санузлов (x 6250), D4 — y −320, D5 — 20 от стены I5 (y −3320), D6 — вровень со стеной санузлов (x 6300). Для D2 размера нет.
   - {id: D2, desc: "Холл → спальня 1",          wall: I1, offset: 3200, width: 750,  template: door,          hinge: end,   swing: right, handle: lever, src: plan, assumed: [height]}
-  - {id: D3, desc: "Холл → спальня 2",          wall: I5, offset: 2230, width: 770,  template: door,          hinge: end,   swing: left, handle: lever, src: plan, assumed: [height]}
-  - {id: D4, desc: "Спальня 2 → санузел 1",     wall: I2, offset: 70,   width: 860,  template: door,          hinge: start, swing: left, handle: lever, src: plan, assumed: [height]}
-  - {id: D5, desc: "Холл → санузел 2",          wall: I2, offset: 3070, width: 830,  template: door,          hinge: end,   swing: left, handle: lever, src: plan, assumed: [height]}
+  - {id: D3, desc: "Холл → спальня 2",          wall: I5, offset: 2090, width: 910,  template: door,          hinge: end,   swing: left, height: 2220, handle: lever, src: user, assumed: [offset, width, height]}
+  - {id: D4, desc: "Спальня 2 → санузел 1",     wall: I2, offset: 70,   width: 960,  template: door,          hinge: start, swing: left, height: 2220, handle: lever, src: user, assumed: [offset, width, height]}
+  - {id: D5, desc: "Холл → санузел 2",          wall: I2, offset: 3070, width: 920,  template: door,          hinge: end,   swing: left, height: 2220, handle: lever, src: user, assumed: [offset, width, height]}
   # Ручки (со слов 2026-11-29): у всех межкомнатных, входной и D7 — чёрные L-образные с обеих сторон + круглая накладка скважины;
   #   у D6 — чёрная вертикальная П-образная скоба «в две руки» (~250, допущение) + скважина под ней. Высота 1000 — допущение.
   # D6: полотно со стороны гостиной (справа по ходу стены I6), уезжает к концу стены = вправо, если смотреть из гостиной
-  - {id: D6, desc: "Холл ↔ гостиная (раздвижная на стене)", wall: I6, offset: 2070, width: 980, template: door_sliding, slide: {side: right, to: end, state: open}, handle: {type: pull, length: 250}, src: user, assumed: [height, handle.length]}
+  - {id: D6, desc: "Холл ↔ гостиная (раздвижная на стене)", wall: I6, offset: 2190, width: 860, template: door_sliding, height: 2160, slide: {side: right, to: end, state: open}, handle: {type: pull, length: 250}, src: user, assumed: [offset, width, height, handle.length]}
   # D7 (замер 2026-11-29): по полу между плинтусами в откосах 874 → проём 874 + 2×15 = 904; от плинтуса западной стены балкона
   #   до откоса 362 → начало проёма x = 8450 + 15 + 362 − 15 = 8812, offset = 8812 − 8100 = 712 (на скане было 8820…9680).
   #   Рама вровень с кухней, снаружи откос 280. Петли с запада, открывается наружу на балкон; створка стеклянная, на чертеже приоткрыта на 45°.

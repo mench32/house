@@ -124,7 +124,7 @@ def export_dxf(m: Model, path: pathlib.Path, with_scan=False):
         upper = b.get("z0", 0) > 1000                              # wall cabinets → dashed, no diagonal
         att = {"layer": "A-FURN-BUILT", **({"linetype": "DASHED", "ltscale": 10} if upper else {})}
         msp.add_lwpolyline([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], close=True, dxfattribs=att)
-        if not upper: msp.add_line((x0, y1), (x1, y0), dxfattribs={"layer": "A-FURN-BUILT"})
+        if not upper and b.get("type") != "sink": msp.add_line((x0, y1), (x1, y0), dxfattribs={"layer": "A-FURN-BUILT"})
 
     # free-standing furniture: outline of every part
     defs = option_defaults(m.furniture + m.appliances)
