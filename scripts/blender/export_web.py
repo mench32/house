@@ -42,5 +42,7 @@ bpy.ops.export_scene.gltf(
     export_cameras=False, export_lights=False, export_yup=True,
     export_texcoords=True, export_normals=True,
     export_image_format="JPEG",
+    export_vertex_color="ACTIVE", export_all_vertex_colors=False,   # тени в складках штор (build_3d.py: cloth)
+    export_active_vertex_color_when_no_material=False,
 )
 print(f"WEB EXPORT: {n} objects → {out} ({out.stat().st_size / 1e6:.1f} MB)")

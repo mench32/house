@@ -8,7 +8,7 @@
 - Finish (materials) never rebuilds geometry: it only (re)assigns materials.
 Units in geometry.json: mm. Blender scene: metres internally, displayed in mm.
 """
-import sys, json, pathlib, math
+import sys, json, pathlib, math, random, zlib
 import bpy, bmesh
 from mathutils import Vector, Matrix
 from mathutils.geometry import tessellate_polygon
@@ -26,7 +26,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "71"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "73"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -948,65 +948,91 @@ def cylinder(name, rect, z0, z1, axis, coll, props=None, segments=48, stadium=Fa
     return _finish_obj(name, bm, coll, props)
 
 
-def drape(name, rect, z0, z1, pitch, thickness, coll, props=None, seg=12):
-    """Ткань со складками (шторы): волна вдоль длинной стороны rect, глубина волны = короткая сторона − thickness.
-    Средняя линия: c + A·sin(2π·n·s/L), n = round(L / pitch) волн; полотно толщиной thickness — замкнутая оболочка."""
-    x0, y0, x1, y1 = rect
-    along_y = (y1 - y0) >= (x1 - x0)
-    L = (y1 - y0) if along_y else (x1 - x0)
-    lo = y0 if along_y else x0
-    c = (x0 + x1) / 2 if along_y else (y0 + y1) / 2
-    A = ((x1 - x0) if along_y else (y1 - y0)) / 2 - thickness / 2
-    n = max(1, round(L / pitch)); N = n * seg
-    P = lambda s, d, z: ((c + d, lo + s, z) if along_y else (lo + s, c + d, z))
-    bm = bmesh.new(); rows = []
-    for i in range(N + 1):
-        s = L * i / N; m = A * math.sin(2 * math.pi * n * s / L)
-        rows.append([bm.verts.new(tuple(q * S for q in P(s, m + side * thickness / 2, z)))
-                     for side in (-1, 1) for z in (z0, z1)])      # [back-bottom, back-top, front-bottom, front-top]
-    for a_, b_ in zip(rows, rows[1:]):
-        for f in ((a_[0], b_[0], b_[1], a_[1]), (a_[2], a_[3], b_[3], b_[2]),   # две стороны полотна
-                  (a_[1], b_[1], b_[3], a_[3]), (a_[0], a_[2], b_[2], b_[0])):  # верхняя и нижняя кромки
-            bm.faces.new(f).smooth = True
-    for r in (rows[0], rows[-1]):
-        bm.faces.new((r[0], r[1], r[3], r[2]))
+def cloth(name, at, L, A, z0, z1, pitch, thickness, coll, props=None, seg=14):
+    """Штора со складками вдоль линии: at(s) → (точка, нормаль) в плане, мм; A — глубина складок в каждую сторону.
+    Складки как у настоящих штор на крючках: в плане — «омега» (бока крутые, волна закруглена), у ленты сверху мельче,
+    книзу раскрываются; каждая чуть своя (глубина, увод внизу; случайность — от имени, сборка повторяема). Снизу подгиб 80.
+    Полотно толщиной thickness — замкнутая оболочка, наружу за A не выходит. Плотная ткань (толщина > 2) затенена в глубине
+    складок цветом вершин: просмотрщик такой тени сам не считает. UV в метрах: вдоль ткани × высота."""
+    rnd = random.Random(zlib.crc32(name.encode()))
+    n = max(1, round(L / pitch)); N = n * seg; H = z1 - z0
+    dep = [rnd.uniform(0.62, 1.0) for _ in range(n + 2)]; dev = [rnd.uniform(-1, 1) for _ in range(n + 2)]
+    wid = [rnd.uniform(0.72, 1.28) for _ in range(n)]; tot = sum(wid); cw = [0.0]     # складки разной ширины
+    for w in wid: cw.append(cw[-1] + w * L / tot)
+    base = lambda i: cw[min(n - 1, i // seg)] + (cw[min(n - 1, i // seg) + 1] - cw[min(n - 1, i // seg)]) * (i / seg - min(n - 1, i // seg))
+    mix = lambda a, f: a[int(f)] + (a[int(f) + 1] - a[int(f)]) * (lambda t: t * t * (3 - 2 * t))(f - int(f))
+    smooth = lambda t: (lambda q: q * q * (3 - 2 * q))(min(1.0, max(0.0, t)))
+    zs = sorted({z0, z0 + 78, z0 + 82, z1 - 80, z1 - 25, z1} | {z0 + 82 + (H - 162) * k / 7 for k in range(1, 7)})
+    amp = max(A - thickness / 2 - 1, 1)
+    bm = bmesh.new(); grid = []; uvs = []; tone = []
+    arc = [0.0]
+    for zi, z in enumerate(zs):
+        open_ = 0.55 + 0.45 * smooth((z1 - z) / 600)              # у ленты складки мельче
+        low = smooth((z1 - z) / H)                                # увод складок нарастает книзу
+        mid = []
+        for i in range(N + 1):
+            f = n * i / N; th = 2 * math.pi * f
+            th += 0.9 * mix(dev, f) * low * math.sin(math.pi * i / N)
+            sh = -0.07 * pitch * math.sin(2 * th) * open_ * min(1.0, 4 * i / N, 4 * (N - i) / N)
+            mid.append((min(L, max(0.0, base(i) + sh)), amp * open_ * mix(dep, f) * math.sin(th)))
+        th2 = (thickness + (1.5 if z <= z0 + 78 else 0)) / 2      # подгиб внизу — двойная ткань
+        row = []
+        for i, (q, m) in enumerate(mid):
+            a, b = mid[max(0, i - 1)], mid[min(N, i + 1)]
+            ln = math.hypot(b[0] - a[0], b[1] - a[1]) or 1.0; ns, nm = -(b[1] - a[1]) / ln, (b[0] - a[0]) / ln
+            pair = []
+            for side in (-1, 1):
+                (px, py), (nx, ny) = at(min(L, max(0.0, q + ns * side * th2))); d = m + nm * side * th2
+                e = 0.5 + 0.5 * side * m / amp                # 1 — гребень складки с этой стороны, 0 — глубина
+                tone.append(0.56 + 0.44 * smooth(e * 1.15))
+                pair.append(bm.verts.new(((px + nx * d) * S, (py + ny * d) * S, z * S)))
+            row.append(pair)
+        if zi == len(zs) // 2:
+            for a, b in zip(mid, mid[1:]): arc.append(arc[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
+        grid.append(row)
+    for z in zs:
+        for i in range(N + 1): uvs += [(arc[i] * S, z * S)] * 2
+    for r0, r1 in zip(grid, grid[1:]):
+        for i in range(N):
+            bm.faces.new((r0[i][0], r0[i + 1][0], r1[i + 1][0], r1[i][0])).smooth = True
+            bm.faces.new((r0[i][1], r1[i][1], r1[i + 1][1], r0[i + 1][1])).smooth = True
+        for i in (0, N):
+            bm.faces.new((r0[i][0], r1[i][0], r1[i][1], r0[i][1]))
+    for r in (grid[0], grid[-1]):
+        for i in range(N): bm.faces.new((r[i][0], r[i][1], r[i + 1][1], r[i + 1][0]))
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return _finish_obj(name, bm, coll, props)
+    ob = _finish_obj(name, bm, coll, props)
+    uv = ob.data.uv_layers.active.data
+    for l in ob.data.loops: uv[l.index].uv = uvs[l.vertex_index]
+    if thickness > 2:
+        ca = ob.data.color_attributes.new("Col", "FLOAT_COLOR", "POINT")
+        for v, t in zip(ca.data, tone): v.color = (t, t, t, 1)
+    return ob
 
 
-def drape_path(name, pts, width, z0, z1, pitch, thickness, coll, props=None, seg=12):
-    """Ткань со складками вдоль линии pts (path_pts из model.py, углы уже скруглены): средняя линия
-    p(s) + n(s)·A·sin(2π·n·s/L), A = width/2 − thickness/2; n(s) — нормаль к линии (влево по ходу)."""
+def drape(name, rect, z0, z1, pitch, thickness, coll, props=None):
+    """Ткань со складками (шторы) вдоль длинной стороны rect; глубина складок = короткая сторона. Геометрия — cloth."""
+    x0, y0, x1, y1 = rect
+    if (y1 - y0) >= (x1 - x0):
+        c = (x0 + x1) / 2; return cloth(name, lambda s: ((c, y0 + s), (1, 0)), y1 - y0, (x1 - x0) / 2, z0, z1, pitch, thickness, coll, props)
+    c = (y0 + y1) / 2; return cloth(name, lambda s: ((x0 + s, c), (0, 1)), x1 - x0, (y1 - y0) / 2, z0, z1, pitch, thickness, coll, props)
+
+
+def drape_path(name, pts, width, z0, z1, pitch, thickness, coll, props=None):
+    """Ткань со складками вдоль линии pts (path_pts из model.py, углы уже скруглены); нормаль на дугах плавная."""
     cum = [0.0]
     for a, b in zip(pts, pts[1:]):
         cum.append(cum[-1] + math.hypot(b[0] - a[0], b[1] - a[1]))
-    L = cum[-1]
+    dirs = [((b[0] - a[0]) / ((c1 - c0) or 1), (b[1] - a[1]) / ((c1 - c0) or 1)) for a, b, c0, c1 in zip(pts, pts[1:], cum, cum[1:])]
+    vd = [dirs[0]] + [((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(dirs, dirs[1:])] + [dirs[-1]]   # в вершинах — среднее
     def at(s):                                     # точка и единичная нормаль на длине s
         i = next((k for k in range(1, len(cum)) if cum[k] >= s), len(cum) - 1)
-        a, b = pts[i - 1], pts[i]; ln = cum[i] - cum[i - 1] or 1.0
-        t = (s - cum[i - 1]) / ln
-        p = (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-        d = ((b[0] - a[0]) / ln, (b[1] - a[1]) / ln)
-        if abs(s - cum[i]) < 1e-6 and i + 1 < len(pts):            # в вершине — средняя нормаль двух отрезков
-            c = pts[i + 1]; l2 = math.hypot(c[0] - b[0], c[1] - b[1]) or 1.0
-            d = (d[0] + (c[0] - b[0]) / l2, d[1] + (c[1] - b[1]) / l2); ld = math.hypot(*d) or 1.0
-            d = (d[0] / ld, d[1] / ld)
-        return p, (-d[1], d[0])
-    A = width / 2 - thickness / 2
-    n = max(1, round(L / pitch)); N = max(n * seg, 4 * (len(pts) - 1))
-    bm = bmesh.new(); rows = []
-    for i in range(N + 1):
-        s = L * i / N; (px, py), (nx, ny) = at(s); m = A * math.sin(2 * math.pi * n * s / L)
-        rows.append([bm.verts.new(((px + nx * (m + side * thickness / 2)) * S, (py + ny * (m + side * thickness / 2)) * S, z * S))
-                     for side in (-1, 1) for z in (z0, z1)])      # [back-bottom, back-top, front-bottom, front-top]
-    for a_, b_ in zip(rows, rows[1:]):
-        for f in ((a_[0], b_[0], b_[1], a_[1]), (a_[2], a_[3], b_[3], b_[2]),
-                  (a_[1], b_[1], b_[3], a_[3]), (a_[0], a_[2], b_[2], b_[0])):
-            bm.faces.new(f).smooth = True
-    for r in (rows[0], rows[-1]):
-        bm.faces.new((r[0], r[1], r[3], r[2]))
-    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-    return _finish_obj(name, bm, coll, props)
+        a, b = pts[i - 1], pts[i]; ln = cum[i] - cum[i - 1] or 1.0; t = (s - cum[i - 1]) / ln
+        if ln < 60: d = [vd[i - 1][k] + (vd[i][k] - vd[i - 1][k]) * t for k in (0, 1)]                      # короткий кусок дуги
+        else: d = dirs[i - 1]
+        l = math.hypot(*d) or 1.0
+        return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t), (-d[1] / l, d[0] / l)
+    return cloth(name, at, cum[-1], width / 2, z0, z1, pitch, thickness, coll, props)
 
 
 def louvered(name, rect, z0, z1, lv, coll, props=None):
