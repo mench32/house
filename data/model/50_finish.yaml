@@ -41,12 +41,13 @@ materials:
     src: {texture: user, color: photo_estimate, tile_mm: assumed}
   frame:       {color: "#3A3A3A", roughness: 0.5, src: assumed}       # запасной цвет рам (сейчас нигде не используется)
   wood:                                                              # все двери «под дерево»
-    color: "#98846B"                       # средний цвет фото образца
-    texture: textures/wood_door.png        # из реального фото photos/wood_door_sample.png (scripts/10_wood_from_photo.py)
-    texture_size_mm: [900, 1200]           # масштаб — оценка
+    color: "#C2A37E"                       # тон Egger H3331 Natural Nebraska Oak (выбор со слов 2026-12-24, «идеально смотрится»)
+    texture: textures/wood_door_photo.png  # рисунок с настоящей двери: photos/bedroom_door.jpg (scripts/25_wood_from_door_photo.py)
+    texture_size_mm: [700, 1300]           # 1300 — шаг повтора рисунка плёнки по фото двери; масштаб — оценка
     roughness: 0.55
-    src: {color: photo, texture: user_photo, texture_size_mm: assumed}
-    # прежний вариант: textures/wood_oak.png (сгенерированный, #C8A27C)
+    src: {color: user, texture: user_photo, texture_size_mm: photo_estimate}
+    # прежние варианты: textures/wood_door.png (#98846B, [900, 1200], из маленького фото образца, был размытым),
+    #   textures/wood_oak.png (сгенерированный, #C8A27C)
   frame_black: {color: "#111111", roughness: 0.7, src: user}          # «рамы в окнах и балконных дверях чёрные»
   hardware_black: {color: "#161616", metallic: 0.6, roughness: 0.35, src: user}   # ручки дверей и накладки скважин — чёрные
   windowsill:  {color: "#F2F1EE", roughness: 0.4, src: assumed}       # подоконник: белый полуглянец (цвет — допущение)
