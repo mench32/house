@@ -12,8 +12,8 @@ from mathutils import Vector
 
 variant, out, *rest = sys.argv[sys.argv.index("--") + 1:]
 OUT_DIR = pathlib.Path(rest[0]).resolve() if rest else None
-variant, _, slats = variant.partition(":")       # «up7:none» — диван up7 без перегородки; «up7» — с перегородкой под него
-slats = slats or variant
+variant, slats, color = (variant.split(":") + ["", ""])[:3]   # «up7» — с перегородкой под него; «up7:none» — без неё;
+slats = slats or variant                                       # «up7:none:dark_grey» — другой чехол (ikea/uppakra/<цвет>/)
 out = pathlib.Path(out).resolve()
 MESHES = pathlib.Path(__file__).resolve().parents[2] / "ikea" / "uppakra"
 S = 0.001
@@ -88,7 +88,7 @@ bpy.context.scene.collection.children.link(coll)
 
 def load(name):
     before = set(bpy.data.objects)
-    bpy.ops.import_scene.gltf(filepath=str(MESHES / f"{name}.glb"))
+    bpy.ops.import_scene.gltf(filepath=str(MESHES / (color if name != "leg" else "") / f"{name}.glb"))
     ob = next(o for o in bpy.data.objects if o not in before and o.type == "MESH")
     bpy.context.view_layer.update()
     ob.data.transform(ob.matrix_world); ob.parent = None; ob.matrix_world.identity()
@@ -130,7 +130,9 @@ print("SAVED", out)
 web = out.parent / "web" / "ikea" / f"sofa_{variant}.glb"
 web.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.object.select_all(action="DESELECT")
-for o in coll.objects: o.select_set(True)
+if color:      # другой чехол: просмотрщику нужна только ткань — один модуль вместо всего дивана
+    web = web.with_name(f"fabric_{color}.glb")
+for o in coll.objects: o.select_set(not color or "seat15" in o.name)
 bpy.ops.export_scene.gltf(filepath=str(web), export_format="GLB", use_selection=True, export_yup=True,
                           export_cameras=False, export_lights=False, export_image_format="AUTO")
 print("WEB SOFA", web, web.stat().st_size)

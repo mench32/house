@@ -9,6 +9,8 @@
 #   stadium: true — у детали с cylinder: z вместо эллипса «стадион» (полукруги на концах длинной стороны + прямая вставка)
 #   seats: {template: [детали стула лицом к −y, передний край y 0], places: [{at: [x, y], face: n|s|e|w, when?}]} — одинаковые предметы в нескольких местах
 #   options: [{id, label, default, choices: [{id, label}, …]}, …] — у предмета: несколько переключателей-выборов
+#     recolor: <материал> — переключатель цвета: просмотрщик красит детали предмета из этого материала в color варианта
+#       (color: "#RRGGBB" у каждого варианта, кроме default: у него цвет самого материала); need не нужен.
 #     (в отличие от option); детали зависят от них через need (как от чужих). Подписи — без символов ; ~ | =
 #   panels: [{name, rect, material, z0, z1, inset?, frame?: {name?, width, depth, face: n|s|e|w, material}}] — у предмета:
 #     накладная панель (зеркало) с рамкой по краю. rect — вся возможная площадь (тонкая сторона — толщина); z0 / z1 — низ /
@@ -150,6 +152,9 @@ furniture:
         - {id: up4, label: "UPPÅKRA прямой 254"}
         - {id: up5, label: "UPPÅKRA с шезлонгом 254 × 180"}
         - {id: up7, label: "UPPÅKRA с шезлонгом 340 × 180"}
+    options:                       # цвет чехла — один на все варианты UPPÅKRA (со слов 2026-12-23)
+      - {id: sofa_color, label: "Цвет UPPÅKRA (Johanneshov)", default: brown_beige, recolor: uppakra_fabric,
+         choices: [{id: brown_beige, label: "Коричнево-бежевый"}, {id: dark_grey, label: "Тёмно-серый", color: "#606161"}]}   # цвет — средний по ткани IKEA
     parts:
       - {name: Подлокотник_лево,  rect: [3250, -8260, 3470, -7280], z0: 0,   z1: 540, material: sofa_fabric, when: [s4, s3, c22, c21, c31]}   # во всех вариантах VIMLE
       # шезлонг и 2 сиденья — общие для 4 и 3 секций

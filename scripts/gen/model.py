@@ -3,7 +3,7 @@
 Coordinates: mm, X right, Y up (as on the sheet), origin grid 1A × A.
 """
 from __future__ import annotations
-import math, pathlib
+import math, pathlib, re
 from dataclasses import dataclass, field
 import yaml
 from shapely.geometry import LineString, Point, Polygon, MultiPolygon, box
@@ -342,6 +342,13 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
                 if (opt or {}).get("id") == o["id"] or o["id"] in seen_opts:
                     errors.append(f"мебель {fid}: options/{o['id']} — такой переключатель уже есть"); continue
                 seen_opts[o["id"]] = (fid, o)
+                if "recolor" in o:           # переключатель цвета: материал деталей предмета → color варианта
+                    if not any(p.get("material") == o["recolor"] for p in f.get("parts", [])):
+                        errors.append(f"мебель {fid}: options/{o['id']}: recolor — нет деталей из материала {o['recolor']}")
+                    for c in o["choices"]:
+                        if c["id"] == o["default"] and "color" in c or c["id"] != o["default"] and not (
+                                isinstance(c.get("color"), str) and re.fullmatch(r"#[0-9A-Fa-f]{6}", c["color"])):
+                            errors.append(f"мебель {fid}: options/{o['id']}/{c['id']}: color \"#RRGGBB\" — у всех вариантов, кроме default")
         leaves = {}                                  # дверца → её положения: нужны оба (closed и open)
         for part in f.get("parts", []):
             if isinstance(part.get("door"), str):

@@ -1232,6 +1232,11 @@ def build_furniture(root, data, group="Мебель"):
                     props.update(options_meta=";".join(
                         "~".join((o["id"], o.get("label", o["id"]), o["default"],
                                   "|".join(f"{c['id']}={c.get('label', c['id'])}" for c in o["choices"]))) for o in own))
+            for o in f.get("options") or []:   # переключатель цвета: «id~подпись~по умолчанию~id=подпись|…~id=#цвет|…»
+                if o.get("recolor") and o["recolor"] == part.get("material"):
+                    props.update(recolor="~".join((o["id"], o.get("label", o["id"]), o["default"],
+                                                   "|".join(f"{c['id']}={c.get('label', c['id'])}" for c in o["choices"]),
+                                                   "|".join(f"{c['id']}={c['color']}" for c in o["choices"] if c.get("color")))))
             if part.get("light"):          # светящаяся деталь: лента (down / up — свет по её длине) или светильник (point)
                 props.update(light_dir=part["light"])
             if part.get("door"):           # дверца: клик в просмотрщике открывает / закрывает (ключ «CAB1:right»)

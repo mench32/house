@@ -121,6 +121,12 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
       const [id, label, dflt, ch] = t.split('~');
       if (!options.has(id)) options.set(id, { label, choices: ch.split('|').map((c) => c.split('=')), parts: [], value: dflt });
     }
+    if (u.recolor && o.material) {                         // переключатель цвета: материал → цвет варианта (recolor)
+      const [id, label, dflt, ch, cols] = String(u.recolor).split('~');
+      if (!options.has(id)) options.set(id, { label, choices: ch.split('|').map((c) => c.split('=')), parts: [], value: dflt,
+                                              colors: new Map(cols.split('|').map((c) => c.split('='))), materials: new Map() });
+      options.get(id).materials.set(o.material, o.material.color.clone());   // свой цвет — у варианта по умолчанию
+    }
     if ((u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) && !u.soft) colliders.push(o);   // soft — шторы: сквозь них можно пройти
     o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass' && !(o.material && o.material.transparent); o.receiveShadow = true;
     if (u.kind === 'railing_glass' && o.material) { o.material.transparent = true; o.material.depthWrite = false; o.renderOrder = 2; }
@@ -185,6 +191,24 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
 // ── настоящий диван IKEA вместо блоков — только локально ─────────
 // ikea/sofa_<вариант>.glb делает scripts/blender/living_scene.py (в координатах квартиры). Модели IKEA не публикуем:
 // на сайте файлов нет, и запрос туда не идёт. Блоки остаются невидимыми: по ним считаются столкновения и место стола.
+// Цвет чехла: ткань в моделях одинаково развёрнута, поэтому вместо второго набора диванов — одна ткань
+// ikea/fabric_<цвет>.glb (living_scene.py up7:none:dark_grey), она подставляется всем диванам сразу.
+const ikeaFabric = [];                                     // [{mesh, own: своя ткань модели}]
+const ikeaCovers = new Map();                              // цвет → материал (null — грузится)
+function recolorLocalSofas() {
+  if (!ikeaFabric.length) return;
+  const c = options.get('sofa_color').value, std = !options.get('sofa_color').colors.has(c);
+  if (!std && !ikeaCovers.has(c)) {
+    ikeaCovers.set(c, null);
+    new GLTFLoader().load(`ikea/fabric_${c}.glb?v=` + Date.now(), (gltf) => {
+      gltf.scene.traverse((o) => { if (o.isMesh && o.material.normalMap) ikeaCovers.set(c, o.material); });
+      const m = ikeaCovers.get(c); if (m && m.map) m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      recolorLocalSofas();
+    }, undefined, () => console.warn('нет ткани ' + c));
+  }
+  for (const f of ikeaFabric) f.mesh.material = (!std && ikeaCovers.get(c)) || f.own;
+  sceneChanged();
+}
 function loadLocalSofas() {
   const opt = options.get('sofa');
   if (CFG.key !== 'apt205' || !opt || !['localhost', '127.0.0.1'].includes(location.hostname)) return;
@@ -202,7 +226,9 @@ function loadLocalSofas() {
         o.castShadow = o.receiveShadow = true;
         if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
         o.visible = groupOn.get('Мебель') !== false && variantOk(o);
+        if (o.material.normalMap) ikeaFabric.push({ mesh: o, own: o.material });   // ткань; каркас и ножки — без рельефа
       }
+      recolorLocalSofas();
       scene.add(gltf.scene);
       gltf.scene.updateMatrixWorld(true);
       gltf.scene.traverse((o) => { o.matrixAutoUpdate = false; });
@@ -729,6 +755,8 @@ function setVisible(name, on) { groupOn.set(name, on); for (const m of groups.ge
 function setOption(id, value) {           // value: true|false (галочка) или id варианта (выбор)
   const opt = options.get(id); if (!opt) return;
   opt.value = value;
+  if (opt.materials) for (const [m, own] of opt.materials) opt.colors.has(value) ? m.color.set(opt.colors.get(value)) : m.color.copy(own);
+  if (id === 'sofa_color') recolorLocalSofas();
   for (const m of opt.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
   updateFollow();
   sceneChanged();
