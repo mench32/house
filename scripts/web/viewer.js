@@ -166,7 +166,7 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
   initSlats(root);                                         // перегородка: ламели пересчитываются по толщине
   initFollow(root);                                        // стол со стульями едет вслед за диваном и ламелями
   buildUI();
-  loadLocalSofas();                                        // настоящий диван IKEA — только на своём компьютере
+  initIkeaSofas();                                         // настоящий диван IKEA: свой компьютер или пароль
   for (const k of doors.keys()) setDoor(k, doors.get(k).state);
   Object.assign(window.apt205, { doors, setDoor, doorAt, toggleDoorAt });   // для отладки из консоли
   // параметры адреса: ?mode=orbit|top|walk&room=WC1
@@ -188,53 +188,109 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
   sceneChanged();
 }, undefined, (err) => { hint.textContent = 'Не удалось загрузить ' + CFG.glb + ' — откройте через ./view.sh'; console.error(err); });
 
-// ── настоящий диван IKEA вместо блоков — только локально ─────────
-// ikea/sofa_<вариант>.glb делает scripts/blender/living_scene.py (в координатах квартиры). Модели IKEA не публикуем:
-// на сайте файлов нет, и запрос туда не идёт. Блоки остаются невидимыми: по ним считаются столкновения и место стола.
+// ── настоящий диван IKEA вместо блоков ─────────
+// ikea/sofa_<вариант>.glb делает scripts/blender/living_scene.py (в координатах квартиры). Открыто модели IKEA не публикуем:
+// на своём компьютере они лежат как есть, на сайте — зашифрованные (private/*.bin, scripts/web/encrypt_sofas.mjs) и
+// расшифровываются в браузере после ввода пароля. Без пароля остаются блоки. С моделью блоки невидимы, но по ним
+// считаются столкновения и место стола.
 // Цвет чехла: ткань в моделях одинаково развёрнута, поэтому вместо второго набора диванов — одна ткань
-// ikea/fabric_<цвет>.glb (living_scene.py up7:none:dark_grey), она подставляется всем диванам сразу.
+// fabric_<цвет> (living_scene.py up7:none:dark_grey), она подставляется всем диванам сразу.
 const ikeaFabric = [];                                     // [{mesh, own: своя ткань модели}]
 const ikeaCovers = new Map();                              // цвет → материал (null — грузится)
-function recolorLocalSofas() {
+const ikeaSofas = new Set();                               // варианты, которые уже загружены или грузятся
+let ikeaBytes = null;                                      // имя → Promise<ArrayBuffer .glb>; null — моделей нет или заперты
+let ikeaLazy = false;                                      // сайт: грузить только выбранный диван (~3 МБ), а не все
+const parseGlb = async (name) => new GLTFLoader().parseAsync(await ikeaBytes(name), '');
+function recolorIkea() {
   if (!ikeaFabric.length) return;
   const c = options.get('sofa_color').value, std = !options.get('sofa_color').colors.has(c);
   if (!std && !ikeaCovers.has(c)) {
     ikeaCovers.set(c, null);
-    new GLTFLoader().load(`ikea/fabric_${c}.glb?v=` + Date.now(), (gltf) => {
+    parseGlb('fabric_' + c).then((gltf) => {
       gltf.scene.traverse((o) => { if (o.isMesh && o.material.normalMap) ikeaCovers.set(c, o.material); });
       const m = ikeaCovers.get(c); if (m && m.map) m.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
-      recolorLocalSofas();
-    }, undefined, () => console.warn('нет ткани ' + c));
+      recolorIkea();
+    }).catch((e) => { ikeaCovers.delete(c); console.warn('нет ткани ' + c, e); });
   }
   for (const f of ikeaFabric) f.mesh.material = (!std && ikeaCovers.get(c)) || f.own;
   sceneChanged();
 }
-function loadLocalSofas() {
+function loadIkeaSofa(id) {
   const opt = options.get('sofa');
-  if (CFG.key !== 'apt205' || !opt || !['localhost', '127.0.0.1'].includes(location.hostname)) return;
-  for (const [id] of opt.choices) {
-    if (!id.startsWith('up')) continue;                    // варианты UPPÅKRA
-    new GLTFLoader().load(`ikea/sofa_${id}.glb?v=` + Date.now(), (gltf) => {
-      const blocks = opt.parts.filter((m) => dataOf(m).id === 'SOFA1' && String(dataOf(m).when) === id);
-      const none = new THREE.MeshBasicMaterial({ visible: false });
-      for (const m of blocks) m.material = none;
-      const meshes = [];
-      gltf.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
-      for (const o of meshes) {
-        o.userData = { kind: 'ikea', id: 'SOFA1', group: 'Мебель', option: 'sofa', when: id };
-        groups.get('Мебель').push(o); opt.parts.push(o);
-        o.castShadow = o.receiveShadow = true;
-        if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
-        o.visible = groupOn.get('Мебель') !== false && variantOk(o);
-        if (o.material.normalMap) ikeaFabric.push({ mesh: o, own: o.material });   // ткань; каркас и ножки — без рельефа
-      }
-      recolorLocalSofas();
-      scene.add(gltf.scene);
-      gltf.scene.updateMatrixWorld(true);
-      gltf.scene.traverse((o) => { o.matrixAutoUpdate = false; });
-      sceneChanged();
-    }, undefined, () => {});                               // файла нет — остаются блоки
+  if (!ikeaBytes || !id.startsWith('up') || ikeaSofas.has(id)) return Promise.resolve();   // up… — варианты UPPÅKRA
+  ikeaSofas.add(id);
+  return parseGlb('sofa_' + id).then((gltf) => {
+    const blocks = opt.parts.filter((m) => dataOf(m).id === 'SOFA1' && String(dataOf(m).when) === id);
+    const none = new THREE.MeshBasicMaterial({ visible: false });
+    for (const m of blocks) m.material = none;
+    const meshes = [];
+    gltf.scene.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    for (const o of meshes) {
+      o.userData = { kind: 'ikea', id: 'SOFA1', group: 'Мебель', option: 'sofa', when: id };
+      groups.get('Мебель').push(o); opt.parts.push(o);
+      o.castShadow = o.receiveShadow = true;
+      if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      o.visible = groupOn.get('Мебель') !== false && variantOk(o);
+      if (o.material.normalMap) ikeaFabric.push({ mesh: o, own: o.material });   // ткань; каркас и ножки — без рельефа
+    }
+    recolorIkea();
+    scene.add(gltf.scene);
+    gltf.scene.updateMatrixWorld(true);
+    gltf.scene.traverse((o) => { o.matrixAutoUpdate = false; });
+    sceneChanged();
+  }).catch((e) => { ikeaSofas.delete(id); console.warn('диван ' + id + ' не загружен, остаются блоки', e); });
+}
+async function initIkeaSofas() {
+  const opt = options.get('sofa');
+  if (CFG.key !== 'apt205' || !opt) return;
+  if (['localhost', '127.0.0.1'].includes(location.hostname) && !new URLSearchParams(location.search).has('locked')) {
+    ikeaBytes = async (n) => { const r = await fetch(`ikea/${n}.glb?v=` + Date.now()); if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); };
+    for (const [id] of opt.choices) loadIkeaSofa(id);      // свой компьютер: все сразу (?locked=1 — проверить вход как на сайте)
+    return;
   }
+  const meta = await fetch('private/meta.json?v=' + Date.now()).then((r) => r.ok ? r.json() : null).catch(() => null);
+  if (meta && crypto.subtle) buildSofaLock(meta);
+}
+function buildSofaLock(meta) {                             // поле пароля под списком диванов
+  const STORE = KEY + '.sofakey', enc = new TextEncoder(), bytes = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+  const open = (key, name, data) => crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: data.slice(0, 12), additionalData: enc.encode(name) }, key, data.slice(12));
+  const unlock = async (raw) => {                          // верный ключ расшифровывает check, неверный — исключение
+    const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    await open(key, 'check', bytes(meta.check));
+    ikeaLazy = true;
+    ikeaBytes = async (n) => {
+      const r = await fetch(`private/${n}.bin?v=${meta.v}`); if (!r.ok) throw new Error(r.status);
+      return open(key, n, new Uint8Array(await r.arrayBuffer()));
+    };
+  };
+  const form = document.createElement('form'); form.className = 'sofa-lock';
+  form.innerHTML = '<input type="password" placeholder="Пароль: настоящий диван" autocomplete="current-password" aria-label="Пароль">'
+    + '<button type="submit">Открыть</button><div class="sofa-msg" role="status"></div>';
+  const inp = form.querySelector('input'), btn = form.querySelector('button'), msg = form.querySelector('.sofa-msg');
+  const radios = document.querySelectorAll('input[name="o-sofa"]');
+  radios[radios.length - 1].closest('label').after(form);
+  for (const t of ['keydown', 'keyup']) inp.addEventListener(t, (e) => e.stopPropagation());   // буквы пароля — не управление ходьбой
+  const opened = async () => {
+    inp.hidden = true; btn.textContent = 'Закрыть диван паролем'; msg.textContent = 'Загружаю диван…';
+    await loadIkeaSofa(options.get('sofa').value); msg.textContent = '';
+  };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (ikeaBytes) { try { localStorage.removeItem(STORE); } catch (x) {} location.reload(); return; }
+    btn.disabled = true; msg.textContent = 'Проверяю…';
+    try {
+      const base = await crypto.subtle.importKey('raw', enc.encode(inp.value.normalize('NFKC').trim()), 'PBKDF2', false, ['deriveBits']);
+      const raw = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: bytes(meta.salt), iterations: meta.iterations }, base, 256);
+      await unlock(raw);
+      inp.value = '';
+      try { localStorage.setItem(STORE, btoa(String.fromCharCode(...new Uint8Array(raw)))); } catch (x) {}   // запомнить на этом устройстве
+      await opened();
+    } catch (x) { msg.textContent = 'Пароль не подошёл'; }
+    btn.disabled = false;
+  });
+  let saved = null; try { saved = localStorage.getItem(STORE); } catch (x) {}
+  if (saved) unlock(bytes(saved)).then(opened).catch(() => { try { localStorage.removeItem(STORE); } catch (x) {} });
 }
 
 // ── перегородка из ламелей (SLATS1): толщина слайдером, зазор = толщине ─────────
@@ -756,7 +812,8 @@ function setOption(id, value) {           // value: true|false (галочка) 
   const opt = options.get(id); if (!opt) return;
   opt.value = value;
   if (opt.materials) for (const [m, own] of opt.materials) opt.colors.has(value) ? m.color.set(opt.colors.get(value)) : m.color.copy(own);
-  if (id === 'sofa_color') recolorLocalSofas();
+  if (id === 'sofa_color') recolorIkea();
+  if (id === 'sofa' && ikeaLazy) loadIkeaSofa(value);
   for (const m of opt.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);
   updateFollow();
   sceneChanged();
