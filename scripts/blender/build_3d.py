@@ -26,7 +26,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "73"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "74"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -160,7 +160,13 @@ def _material(name, spec, variant=None):
             nt.links.new(img.outputs["Color"], bsdf.inputs["Emission Color"])   # stays dark glass (color), the picture glows
             bsdf.inputs["Emission Strength"].default_value = spec.get("emission_strength", 1.0)
         else:
-            nt.links.new(img.outputs["Color"], bsdf.inputs["Base Color"])
+            if spec.get("texture_tint"):                          # бесцветный рисунок × color → glTF baseColorFactor
+                mx = nt.nodes.new("ShaderNodeMix"); mx.data_type = "RGBA"; mx.blend_type = "MULTIPLY"
+                mx.inputs["Factor"].default_value = 1.0
+                a, b = [x for x in mx.inputs if x.type == "RGBA"]; b.default_value = rgba
+                nt.links.new(img.outputs["Color"], a)
+                nt.links.new(next(x for x in mx.outputs if x.type == "RGBA"), bsdf.inputs["Base Color"])
+            else: nt.links.new(img.outputs["Color"], bsdf.inputs["Base Color"])
     m.diffuse_color = rgba               # Workbench / viewport solid colour
     return m
 

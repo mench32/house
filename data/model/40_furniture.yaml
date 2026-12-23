@@ -952,7 +952,7 @@ furniture:
   #   расправленном тюле → расправить штору. Расправленные шторы перехватывают клик — балконную дверь D8 за ними
   #   не открыть, пока шторы не собраны.
   - id: CURTAIN1
-    desc: "Шторы у балконной двери: карниз VIDGA двухрядный на потолке, тюль белый + штора горчичная (условно GINSTMOTT)"
+    desc: "Шторы у балконной двери: карниз VIDGA двухрядный на потолке, тюль белый + штора (цвет — переключатель)"
     room: LDK
     collide: false
     src: {rail: user, size: user, color: user_photo, rail_profile: assumed, hook_drop: assumed, fold: assumed}
@@ -964,6 +964,9 @@ furniture:
         - {id: closed, label: "Закрыты"}
         - {id: tulle,  label: "Штора открыта, тюль закрыт"}
         - {id: open,   label: "Всё открыто"}
+    options:                       # цвет шторы (со слов 2026-12-23); цвета сняты с каталожных фото IKEA
+      - {id: curtain_color, label: "Цвет штор", default: majgull, recolor: curtain_ldk,
+         choices: [{id: majgull, label: "MAJGULL бежево-жёлтый"}, {id: rosenmandel, label: "ROSENMANDEL жёлто-бежевый", color: "#BDAB97"}]}   # 70586026, 80539077
     parts:
       # один двойной карниз VIDGA: 2 профиля на всю стену в общих потолочных кронштейнах; ближний край — 50 от стены (x 3300)
       - {name: Карниз_VIDGA_ряд1, rect: [3300, -8260, 3324, -4500], z0: 2815, z1: 2830, material: curtain_rail}
@@ -976,8 +979,8 @@ furniture:
       - {name: Тюль,            rect: [3292, -7280, 3332, -4500], z0: 20, z1: 2805, material: tulle_white,     drape: {pitch: 100, thickness: 2}, when: [closed, tulle], click: {closed: tulle, tulle: open}}
       - {name: Тюль_собран,     rect: [3282, -7280, 3342, -6800], z0: 20, z1: 2805, material: tulle_white,     drape: {pitch: 30,  thickness: 2}, when: open,           click: {open: tulle}}
       # штора (ряд 2): расправлена / собрана
-      - {name: Штора,           rect: [3352, -7280, 3432, -4500], z0: 20, z1: 2805, material: curtain_mustard, drape: {pitch: 185, thickness: 4}, when: closed,         click: {closed: tulle}}
-      - {name: Штора_собрана,   rect: [3347, -7280, 3457, -6800], z0: 20, z1: 2805, material: curtain_mustard, drape: {pitch: 68,  thickness: 4}, when: [tulle, open], click: {tulle: closed, open: tulle}}
+      - {name: Штора,           rect: [3352, -7280, 3432, -4500], z0: 20, z1: 2805, material: curtain_ldk, drape: {pitch: 185, thickness: 4}, when: closed,         click: {closed: tulle}}
+      - {name: Штора_собрана,   rect: [3347, -7280, 3457, -6800], z0: 20, z1: 2805, material: curtain_ldk, drape: {pitch: 68,  thickness: 4}, when: [tulle, open], click: {tulle: closed, open: tulle}}
 
   # Шторы в спальне 2 (со слов 2026-11-30): как CURTAIN1 в гостиной — один двойной карниз VIDGA на потолке вдоль
   #   северной стены с окном WN2 (стена E2, внутренняя грань y 700, между западной x 3250 и восточной 6300 — 3050),
@@ -995,7 +998,7 @@ furniture:
   #   Детали с загибом — поле path {points, fillet: радиус скругления углов, width: ширина поперёк линии} вместо rect.
   #   Переключатель и клики — как у CURTAIN1, свои (id bedroom_curtains).
   - id: CURTAIN2
-    desc: "Шторы в спальне 2: карниз VIDGA двухрядный, внешний ряд с угловыми деталями (загиб к окну), тюль белый + штора-блэкаут горчичная"
+    desc: "Шторы в спальне 2: карниз VIDGA двухрядный, внешний ряд с угловыми деталями (загиб к окну), тюль белый + штора-блэкаут (цвет — переключатель)"
     room: BR2
     collide: false
     src: {rail: user, size: user, color: user, corner: user, corner_radius: ikea, rail_profile: assumed, hook_drop: assumed, fold: assumed}
@@ -1007,6 +1010,9 @@ furniture:
         - {id: closed, label: "Закрыты"}
         - {id: tulle,  label: "Штора открыта, тюль закрыт"}
         - {id: open,   label: "Всё открыто"}
+    options:                       # цвет шторы (со слов 2026-12-23); цвета сняты с каталожных фото IKEA
+      - {id: bedroom_curtain_color, label: "Цвет штор в спальне", default: majgull, recolor: curtain_br2,
+         choices: [{id: majgull, label: "MAJGULL бежево-жёлтый"}, {id: rosenmandel, label: "ROSENMANDEL жёлто-бежевый", color: "#BDAB97"}]}   # 70586026, 80539077
     parts:
       # двойной карниз VIDGA: ряд 1 (тюль) прямой, ряд 2 (штора) с угловыми деталями на концах — загиб к стене с окном
       - {name: Карниз_VIDGA_ряд1, rect: [3370, 626, 6180, 650], z0: 2815, z1: 2830, material: curtain_rail}
@@ -1021,8 +1027,8 @@ furniture:
       - {name: Тюль,            rect: [3370, 618, 6180, 658], z0: 20, z1: 2805, material: tulle_white,     drape: {pitch: 100, thickness: 2}, when: [closed, tulle], click: {closed: tulle, tulle: open}}
       - {name: Тюль_собран,     rect: [5680, 612, 6150, 668], z0: 20, z1: 2805, material: tulle_white,     drape: {pitch: 30,  thickness: 2}, when: open,           click: {open: tulle}}
       # штора-блэкаут (ряд 2): по карнизу с загибами / собрана у восточной стены (по загибу и вдоль окна до x 5700)
-      - {name: Штора,           path: {points: [[3312, 695], [3312, 558], [6238, 558], [6238, 695]], fillet: 76, width: 76},  z0: 20, z1: 2805, material: curtain_mustard, drape: {pitch: 185, thickness: 4}, when: closed,         click: {closed: tulle}}
-      - {name: Штора_собрана,   path: {points: [[6238, 695], [6238, 558], [5700, 558]], fillet: 76, width: 100},             z0: 20, z1: 2805, material: curtain_mustard, drape: {pitch: 68,  thickness: 4}, when: [tulle, open], click: {tulle: closed, open: tulle}}
+      - {name: Штора,           path: {points: [[3312, 695], [3312, 558], [6238, 558], [6238, 695]], fillet: 76, width: 76},  z0: 20, z1: 2805, material: curtain_br2, drape: {pitch: 185, thickness: 4}, when: closed,         click: {closed: tulle}}
+      - {name: Штора_собрана,   path: {points: [[6238, 695], [6238, 558], [5700, 558]], fillet: 76, width: 100},             z0: 20, z1: 2805, material: curtain_br2, drape: {pitch: 68,  thickness: 4}, when: [tulle, open], click: {tulle: closed, open: tulle}}
 
   # Шкаф для стиральной машины и сушилки на малом техническом балконе (со слов 2026-11-30):
   #   светло-серый металлик. Короб, закрывающий машины: без ножек, без дна, без задней стенки и без перегородки — машины стоят
