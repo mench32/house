@@ -26,7 +26,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "74"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "75"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -261,6 +261,13 @@ def apply_materials(mats, assign, highlight=False):
         elif kind == "furniture":
             m = mats.get(ob.get("material"))
             if m: ob.data.materials.clear(); ob.data.materials.append(m)
+            if m and ob.get("faces"):                 # part faces of another colour: "n=ldsp_white,u=…"
+                dirs = {"n": (0, 1, 0), "s": (0, -1, 0), "e": (1, 0, 0), "w": (-1, 0, 0), "u": (0, 0, 1), "d": (0, 0, -1)}
+                for i, fm in enumerate(ob["faces"].split(","), 1):
+                    d, mid = fm.split("=")
+                    ob.data.materials.append(mats.get(mid))
+                    for poly in ob.data.polygons:
+                        if poly.normal.dot(Vector(dirs[d])) > 0.5: poly.material_index = i
             continue
         elif kind == "builtin_top":   keys, var = [f"builtin.{ob['id']}.top", "builtin.top"], None
         elif kind == "builtin_panel": keys, var = [f"builtin.{ob['id']}.panel", "builtin.panel"], None
@@ -1237,6 +1244,8 @@ def build_furniture(root, data, group="Мебель"):
                     if part.get("round") else prism
             props = {"kind": "furniture", "id": f["id"], "part": part.get("name", ""), "material": part.get("material", ""),
                      "desc": f.get("desc", "")}
+            if part.get("faces"):          # грани другого цвета: «n=материал,…» (красит apply_materials)
+                props.update(faces=",".join(f"{d}={m}" for d, m in part["faces"].items()))
             opt = f.get("option")
             if opt and "when" in part and "choices" in opt:
                 # вариант-выбор: переключатель в просмотрщике; when — id вариантов через запятую,

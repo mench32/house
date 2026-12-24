@@ -203,6 +203,14 @@ assign:
   builtin.KB2.plinth: plinth_light_grey
   builtin.RF.body: wood                    # ниша холодильника и шкафчик над ней — как двери
   builtin.RF.front: wood
-  # верхние шкафы KU1, KU2 — серые (builtin.body / builtin.front); фото поверхности ждём, пока тот же серый
+  # все полые шкафы внутри белые, как KU2 (со слов 2026-12-24): корпус и полки с кромками — ldsp_white,
+  #   цвет фасада — только передние кромки стенок и наружные бока. Фасады KU1, KU2, WR1, WR2 — серые (builtin.front);
+  #   фото поверхности ждём, пока тот же серый
+  builtin.KU1.body: ldsp_white
+  builtin.KU1.edge: wardrobe_grey
+  builtin.WR1.body: ldsp_white
+  builtin.WR1.edge: wardrobe_grey
+  builtin.WR2.body: ldsp_white
+  builtin.WR2.edge: wardrobe_grey
   builtin.KU2.body: ldsp_white             # корпус внутри и полки с кромками — белые (со слов 2026-12-23)
   builtin.KU2.edge: wardrobe_grey          # передние кромки стенок — серые, как двери (со слов 2026-12-23)

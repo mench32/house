@@ -392,6 +392,10 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
                 errors.append(f"мебель {fid}/{part.get('name')}: cylinder должен быть x, y или z")
             if part.get("light") not in (None, "down", "up", "point"):   # светящаяся деталь: как светит в просмотрщике
                 errors.append(f"мебель {fid}/{part.get('name')}: light должен быть down, up или point")
+            fc = part.get("faces")                                 # грани другого цвета (только 3D)
+            if fc is not None and not (isinstance(fc, dict) and fc and all(
+                    d in ("n", "s", "e", "w", "u", "d") and m in fin.get("materials", {}) for d, m in fc.items())):
+                errors.append(f"мебель {fid}/{part.get('name')}: faces — {{n|s|e|w|u|d: материал из 50_finish.yaml}}")
             if part.get("grain") not in (None, "x", "y", "z"):     # направление волокон дерева на детали (только 3D)
                 errors.append(f"мебель {fid}/{part.get('name')}: grain должен быть x, y или z")
             pf = part.get("profile")             # контур сбоку [[y, z], …], вытянутый по x на rect (только 3D)
