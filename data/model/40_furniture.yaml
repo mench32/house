@@ -1348,35 +1348,58 @@ furniture:
       - {name: Дверца_правая_откр, rect: [7716, -4196, 7994, -4183], z0: 1224, z1: 2023, material: ldsp_white, door: right, state: open}
       - {name: Зеркало_правое_откр, rect: [7716, -4199, 7994, -4196], z0: 1224, z1: 2023, material: mirror, door: right, state: open}
 
-  # Санузел 1 (спальня): такое же зеркало-шкаф FAXÄLVEN, как WC2_MIRROR (со слов 2026-12-28) — над раковиной WC1_BASIN, край в край
-  #   с ней (x 6400…7000), на стене душа (y −1900). Низ 1100, верх 2050 — как в санузле 2 (допущение).
-  #   Дверцы: left — у душа, right — у стены с дверью D4.
-  - id: WC1_MIRROR
-    desc: "Зеркало-шкаф IKEA FAXÄLVEN 60×15×95, под светлый дуб, 2 зеркальные дверцы, санузел 1"
+  # Санузел 1 (спальня), со слов 2026-12-28: зеркало-шкаф FAXÄLVEN убран (копия в stages/40_furniture_before_wc1_column.yaml).
+  #   Вместо него — простое зеркало во всю ширину от стены с дверью D4 до края раковины, верх 2000 (как стекло душа).
+  #   Низ 1100 — допущение (верх смесителя 1015). Зеркало 4 на подложке 4, зазоры по 2 с боков.
+  - id: WC1_WALL_MIRROR
+    desc: "Зеркало без рамы над раковиной, 59.9×90, санузел 1"
     room: WC1
-    src: {size: ikea, position: user, height: assumed, details: ikea, open_state: assumed}
+    src: {size: user, position: user, bottom: assumed, thickness: assumed}
     parts:
-      - {name: Бок_душ, rect: [6982, -1900, 7000, -1750], z0: 1100, z1: 2050, material: oak_light}
-      - {name: Бок_дверь, rect: [6400, -1900, 6418, -1750], z0: 1100, z1: 2050, material: oak_light}
-      - {name: Верх, rect: [6418, -1900, 6982, -1750], z0: 2025, z1: 2050, material: oak_light, grain: x}
-      - {name: Низ, rect: [6418, -1900, 6982, -1750], z0: 1100, z1: 1121, material: oak_light, grain: x}
-      - {name: Задняя, rect: [6418, -1900, 6982, -1881], z0: 1121, z1: 2025, material: oak_light}
-      - {name: Дно_шкафа, rect: [6418, -1881, 6982, -1794], z0: 1250, z1: 1272, material: oak_light, grain: x}
-      - {name: Полка_стекло1, rect: [6420, -1881, 6980, -1797], z0: 1411, z1: 1417, material: glass}
-      - {name: Полка_стекло2, rect: [6420, -1881, 6980, -1797], z0: 1611, z1: 1617, material: glass}
-      - {name: Полка_стекло3, rect: [6420, -1881, 6980, -1797], z0: 1811, z1: 1817, material: glass}
-      - {name: Свет_душ, rect: [6981, -1774, 6982, -1763], z0: 1121, z1: 2025, material: led_off}
-      - {name: Свет_дверь, rect: [6418, -1774, 6419, -1763], z0: 1121, z1: 2025, material: led_off}
-      - {name: Свет_верх, rect: [6419, -1774, 6981, -1763], z0: 2024, z1: 2025, material: led_off}
-      - {name: Свет_низ, rect: [6419, -1774, 6981, -1763], z0: 1121, z1: 1122, material: led_off}
-      - {name: Дверца_левая, rect: [6701, -1794, 6979, -1781], z0: 1224, z1: 2023, material: ldsp_white, door: left, state: closed}
-      - {name: Зеркало_левое, rect: [6701, -1781, 6979, -1778], z0: 1224, z1: 2023, material: mirror, door: left, state: closed}
-      - {name: Дверца_правая, rect: [6421, -1794, 6699, -1781], z0: 1224, z1: 2023, material: ldsp_white, door: right, state: closed}
-      - {name: Зеркало_правое, rect: [6421, -1781, 6699, -1778], z0: 1224, z1: 2023, material: mirror, door: right, state: closed}
-      - {name: Дверца_левая_откр, rect: [6963, -1794, 6976, -1516], z0: 1224, z1: 2023, material: ldsp_white, door: left, state: open}
-      - {name: Зеркало_левое_откр, rect: [6976, -1794, 6979, -1516], z0: 1224, z1: 2023, material: mirror, door: left, state: open}
-      - {name: Дверца_правая_откр, rect: [6424, -1794, 6437, -1516], z0: 1224, z1: 2023, material: ldsp_white, door: right, state: open}
-      - {name: Зеркало_правое_откр, rect: [6421, -1794, 6424, -1516], z0: 1224, z1: 2023, material: mirror, door: right, state: open}
+      - {name: Подложка, rect: [6402, -1900, 7001, -1896], z0: 1100, z1: 2000, material: ldsp_white}
+      - {name: Зеркало,  rect: [6402, -1896, 7001, -1892], z0: 1100, z1: 2000, material: mirror}
+
+  # Под тумбой раковины WC1_VANITY (низ 370), со слов 2026-12-29: два варианта — выдвижной ящик или открытая полка.
+  #   Под ними просвет 150 — для робота-пылесоса и швабры (роботы обычно 100…110). Боковая тумба WC1_COLUMN у стекла душа убрана
+  #   (копия — stages/40_furniture_before_wc1_low.yaml). Ширина и фасад — как у тумбы (x 6407…6993, y −1530), крепёж к стене.
+  #   Клик по ящику — открыть/закрыть. Допущения: просвет 150, ЛДСП 16, фасад 18, ручка как у тумбы, ход ящика 280, полка 25.
+  #   Короб ящика внутри 520 × 324 × 164 ≈ 28 л; над полкой 195.
+  - id: WC1_LOW
+    desc: "Под тумбой раковины, подвесное, 58.6×37, просвет 15 см: выдвижной ящик или полка, санузел 1"
+    room: WC1
+    src: {position: user, clearance: assumed, details: assumed}
+    option:
+      id: wc1_low
+      label: "Под раковиной (санузел 1)"
+      default: drawer
+      choices:
+        - {id: drawer,      label: "Ящик"}
+        - {id: drawer_open, label: "Ящик открыт"}
+        - {id: shelf,       label: "Полка"}
+    parts:
+      - {name: Полка, rect: [6407, -1900, 6993, -1530], z0: 150, z1: 175, material: ldsp_white, when: shelf}
+      - {name: Бок_дверь, rect: [6407, -1900, 6423, -1548], z0: 150, z1: 366, material: ldsp_white, when: drawer}
+      - {name: Бок_душ, rect: [6977, -1900, 6993, -1548], z0: 150, z1: 366, material: ldsp_white, when: drawer}
+      - {name: Низ, rect: [6423, -1900, 6977, -1548], z0: 150, z1: 166, material: ldsp_white, when: drawer}
+      - {name: Задняя, rect: [6423, -1900, 6977, -1892], z0: 166, z1: 366, material: ldsp_white, when: drawer}
+      - {name: Фасад, rect: [6407, -1548, 6993, -1530], z0: 150, z1: 364, material: ceramic_white, when: drawer, click: {drawer: drawer_open}}
+      - {name: Ручка, rect: [6638, -1530, 6762, -1505], z0: 332, z1: 348, material: alu_profile, when: drawer, click: {drawer: drawer_open}}
+      - {name: Ящик_дно, rect: [6436, -1880, 6964, -1548], z0: 172, z1: 176, material: ldsp_white, when: drawer, click: {drawer: drawer_open}}
+      - {name: Ящик_бок_дверь, rect: [6436, -1880, 6440, -1548], z0: 176, z1: 340, material: ldsp_white, when: drawer, click: {drawer: drawer_open}}
+      - {name: Ящик_бок_душ, rect: [6960, -1880, 6964, -1548], z0: 176, z1: 340, material: ldsp_white, when: drawer, click: {drawer: drawer_open}}
+      - {name: Ящик_зад, rect: [6440, -1880, 6960, -1876], z0: 176, z1: 340, material: ldsp_white, when: drawer, click: {drawer: drawer_open}}
+      - {name: Ящик_перед, rect: [6440, -1552, 6960, -1548], z0: 176, z1: 340, material: ldsp_white, when: drawer, click: {drawer: drawer_open}}
+      - {name: Бок_дверь_откр, rect: [6407, -1900, 6423, -1548], z0: 150, z1: 366, material: ldsp_white, when: drawer_open}
+      - {name: Бок_душ_откр, rect: [6977, -1900, 6993, -1548], z0: 150, z1: 366, material: ldsp_white, when: drawer_open}
+      - {name: Низ_откр, rect: [6423, -1900, 6977, -1548], z0: 150, z1: 166, material: ldsp_white, when: drawer_open}
+      - {name: Задняя_откр, rect: [6423, -1900, 6977, -1892], z0: 166, z1: 366, material: ldsp_white, when: drawer_open}
+      - {name: Фасад_откр, rect: [6407, -1268, 6993, -1250], z0: 150, z1: 364, material: ceramic_white, when: drawer_open, click: {drawer_open: drawer}}
+      - {name: Ручка_откр, rect: [6638, -1250, 6762, -1225], z0: 332, z1: 348, material: alu_profile, when: drawer_open, click: {drawer_open: drawer}}
+      - {name: Ящик_дно_откр, rect: [6436, -1600, 6964, -1268], z0: 172, z1: 176, material: ldsp_white, when: drawer_open, click: {drawer_open: drawer}}
+      - {name: Ящик_бок_дверь_откр, rect: [6436, -1600, 6440, -1268], z0: 176, z1: 340, material: ldsp_white, when: drawer_open, click: {drawer_open: drawer}}
+      - {name: Ящик_бок_душ_откр, rect: [6960, -1600, 6964, -1268], z0: 176, z1: 340, material: ldsp_white, when: drawer_open, click: {drawer_open: drawer}}
+      - {name: Ящик_зад_откр, rect: [6440, -1600, 6960, -1596], z0: 176, z1: 340, material: ldsp_white, when: drawer_open, click: {drawer_open: drawer}}
+      - {name: Ящик_перед_откр, rect: [6440, -1272, 6960, -1268], z0: 176, z1: 340, material: ldsp_white, when: drawer_open, click: {drawer_open: drawer}}
 
   # Санузел 1 (малый): такой же подвесной унитаз, как WC2_TOILET (со слов 2026-12-02).
   #   Если смотреть от двери D4 — в левом дальнем углу: на дальней (восточной, к малому балкону) стене, от левой (северной) стены 200
@@ -1396,16 +1419,16 @@ furniture:
   # Санузел 1: душ 800 × 800 в правом дальнем углу, если смотреть от двери D4 (юго-восточный угол, x 7300…8100, y −1900…−1100;
   #   80 × 80 — по наружной грани стекла) (со слов 2026-12-02). Две стеклянные стороны:
   #   северная (к унитазу, до него 290) — целое стекло от восточной стены до угла;
-  #   западная (параллельно стене I2 с дверью D4) — неподвижное стекло 350 от южной стены (y −1900…−1550) + дверь 450 в проёме
-  #   у угла (y −1550…−1100) (со слов 2026-12-02).
+  #   западная (параллельно стене I2 с дверью D4) — неподвижное стекло 375 от южной стены (y −1900…−1525) + дверь 425 в проёме
+  #   у угла (y −1525…−1100) (со слов 2026-12-28: стекло ровно по глубине раковины WC1_BASIN; было 350 + 450).
   #   Дверь: петли на углу (на торце северного стекла), открывается внутрь душа. Переключатель «Душ (санузел 1): дверь»,
   #   клик по полотну: закрыта → 45° → 90° (ложится вдоль северного стекла) → закрыта. Ось поворота (7309, −1109) — одна
-  #   для всех положений; под 45° полотно — path по средней линии (7306.2, −1113.2) → (7615.9, −1423.0). DXF и рендеры — закрыта. Полотно 438 (y −1548…−1110; зазоры по 2 у петель и у неподвижного стекла — допущение),
+  #   для всех положений; под 45° полотно — path по средней линии (7306.2, −1113.2) → (7598.2, −1405.2). DXF и рендеры — закрыта. Полотно 413 (y −1523…−1110; зазоры по 2 у петель и у неподвижного стекла — допущение),
   #   низ 20 над полом (над напольным профилем — допущение); петли хромированные 2 шт. (условно, z 250…310 и 1690…1750). Ручки пока нет.
   #   Стекло как у GLASS1: 8 (допущение), высота 2000, матовое на всю высоту (со слов 2026-12-02); стоит на дне напольного профиля (3).
   #   Профиль по стыкам со стенами и полом — серый U-профиль как у GLASS1: заходит на стекло на 15, стенки 2.5, дно 3; в проёме двери профиля нет.
   - id: SHOWER1
-    desc: "Душ 80 × 80 в санузле 1: северное стекло, западное — неподвижное 35 + дверь 45 внутрь (петли на углу); высота 2000, стекло как у GLASS1"
+    desc: "Душ 80 × 80 в санузле 1: северное стекло, западное — неподвижное 37.5 + дверь 42.5 внутрь (петли на углу); высота 2000, стекло как у GLASS1"
     room: WC1
     src: {size: user, position: user, glass_thickness: assumed, profile: user, door: user, door_gaps: assumed, hinges: assumed}
     option:
@@ -1419,12 +1442,12 @@ furniture:
     parts:
       # северное стекло (y −1108…−1100), от восточной стены до угла
       - {name: Стекло_С, rect: [7300, -1108, 8097, -1100], z0: 3, z1: 2000, material: glass_frosted}
-      # западное неподвижное стекло (x 7300…7308), от южной стены 350
-      - {name: Стекло_З, rect: [7300, -1897, 7308, -1550], z0: 3, z1: 2000, material: glass_frosted}
-      # дверь 450 у угла: закрыта — в линию западного стекла; открыта — внутрь, на 90° вокруг угла (вдоль северного стекла)
-      - {name: Дверь,              rect: [7300, -1548, 7308, -1110], z0: 20, z1: 2000, material: glass_frosted, when: closed, click: {closed: o45}}
-      - {name: Дверь_45,   path: {points: [[7306.2, -1113.2], [7615.9, -1423.0]], width: 8}, z0: 20, z1: 2000, material: glass_frosted, when: o45, click: {o45: o90}}
-      - {name: Дверь_90,   rect: [7310, -1118, 7748, -1110], z0: 20, z1: 2000, material: glass_frosted, when: o90, click: {o90: closed}}
+      # западное неподвижное стекло (x 7300…7308), от южной стены 375
+      - {name: Стекло_З, rect: [7300, -1897, 7308, -1525], z0: 3, z1: 2000, material: glass_frosted}
+      # дверь 425 у угла: закрыта — в линию западного стекла; открыта — внутрь, на 90° вокруг угла (вдоль северного стекла)
+      - {name: Дверь,              rect: [7300, -1523, 7308, -1110], z0: 20, z1: 2000, material: glass_frosted, when: closed, click: {closed: o45}}
+      - {name: Дверь_45,   path: {points: [[7306.2, -1113.2], [7598.2, -1405.2]], width: 8}, z0: 20, z1: 2000, material: glass_frosted, when: o45, click: {o45: o90}}
+      - {name: Дверь_90,   rect: [7310, -1118, 7723, -1110], z0: 20, z1: 2000, material: glass_frosted, when: o90, click: {o90: closed}}
       # петли стекло-стекло на углу
       - {name: Петля_низ,        rect: [7296, -1114, 7316, -1096], z0: 250,  z1: 310,  material: rod_chrome}
       - {name: Петля_верх,       rect: [7296, -1114, 7316, -1096], z0: 1690, z1: 1750, material: rod_chrome}
@@ -1440,9 +1463,9 @@ furniture:
       - {name: Профиль_пол_С_нар,  rect: [7300, -1100, 8085, -1097.5],   z0: 0, z1: 15, material: profile_grey}
       - {name: Профиль_пол_С_вн,   rect: [7300, -1110.5, 8085, -1108],   z0: 0, z1: 15, material: profile_grey}
       - {name: Профиль_пол_С_дно,  rect: [7300, -1108, 8097, -1100],     z0: 0, z1: 3,  material: profile_grey}
-      - {name: Профиль_пол_З_нар,  rect: [7297.5, -1885, 7300, -1550],   z0: 0, z1: 15, material: profile_grey}
-      - {name: Профиль_пол_З_вн,   rect: [7308, -1885, 7310.5, -1550],   z0: 0, z1: 15, material: profile_grey}
-      - {name: Профиль_пол_З_дно,  rect: [7300, -1897, 7308, -1550],     z0: 0, z1: 3,  material: profile_grey}
+      - {name: Профиль_пол_З_нар,  rect: [7297.5, -1885, 7300, -1525],   z0: 0, z1: 15, material: profile_grey}
+      - {name: Профиль_пол_З_вн,   rect: [7308, -1885, 7310.5, -1525],   z0: 0, z1: 15, material: profile_grey}
+      - {name: Профиль_пол_З_дно,  rect: [7300, -1897, 7308, -1525],     z0: 0, z1: 3,  material: profile_grey}
 
   # ── Большой балкон: уличная модульная мебель IKEA NÄMMARÖ, массив акации, светло-коричневая морилка ──
   # Модуль = сидушка (seat section 81×81, 605.949.32) + спинка (backrest 77×56, 005.949.30); вместе — «modular easy chair

@@ -172,7 +172,7 @@ for n, q in places.items():
     put(ch, deg, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, when=q["when"])
 export("CHAIRS1")
 
-# ── WC2_MIRROR, WC1_MIRROR: FAXÄLVEN над раковинами. Модель лежит на спине: x — вправо (лицом к шкафу), y — вверх, z — от стены ──
+# ── WC2_MIRROR: FAXÄLVEN над раковиной. Модель лежит на спине: x — вправо (лицом к шкафу), y — вверх, z — от стены ──
 # открытая дверца — поворот на 90° наружу: зеркало у бока корпуса (±279), полотно от 106 до 384 от стены
 OPEN = {"left": Matrix(((0, 0, -1, -157 * mm), (0, 1, 0, 0), (1, 0, 0, 385 * mm), (0, 0, 0, 1))),
         "right": Matrix(((0, 0, 1, 157 * mm), (0, 1, 0, 0), (-1, 0, 0, 385 * mm), (0, 0, 0, 1)))}
@@ -203,4 +203,3 @@ def faxalven(item, wall):
 
 
 faxalven("WC2_MIRROR", "east")
-faxalven("WC1_MIRROR", "south")
