@@ -240,9 +240,9 @@ function loadIkeaSofa(id) {
     sceneChanged();
   }).catch((e) => { ikeaSofas.delete(id); console.warn('диван ' + id + ' не загружен, остаются блоки', e); });
 }
-// кровати, стол, стулья: ikea/item_<id>.glb (scripts/blender/ikea_items.py), сразу в координатах квартиры. when у детали —
-// положение галочки предмета (стол раздвинут, кушетка разложена). Блоки прозрачны, но держат столкновения и клики.
-const IKEA_ITEMS = ['BED1', 'DAYBED1', 'TABLE1', 'CHAIRS1'];
+// кровати, стол, стулья, зеркало-шкаф: ikea/item_<id>.glb (scripts/blender/ikea_items.py), сразу в координатах квартиры. when у детали —
+// положение галочки предмета (стол раздвинут, кушетка разложена); door + state — дверца шкафа (клик ловит блок). Блоки прозрачны, но держат столкновения и клики.
+const IKEA_ITEMS = ['BED1', 'DAYBED1', 'TABLE1', 'CHAIRS1', 'WC2_MIRROR'];
 function loadIkeaItem(id) {
   if (!ikeaBytes || ikeaSofas.has(id)) return Promise.resolve();
   ikeaSofas.add(id);
@@ -256,12 +256,18 @@ function loadIkeaItem(id) {
     for (const node of [...gltf.scene.children]) {         // узел — деталь (у нескольких материалов меши внутри него)
       const w = node.userData.when, own = { kind: 'ikea', id, group: 'Мебель' };
       if (w !== undefined && opt) Object.assign(own, { option: opt, when: w ? 1 : 0 });
+      const { door, state } = node.userData, key = id + ':' + door;
+      if (door && doors.has(key)) Object.assign(own, { state_key: key, state });
       node.userData = own;
       if (src.follow) followers.push({ node, x0: node.position.x, ids: String(src.follow).split(','), anchor: Number(src.follow_anchor) });
       node.traverse((o) => {
         if (!o.isMesh) return;
         o.userData = own;
         groups.get('Мебель').push(o); if (own.option) options.get(opt).parts.push(o);
+        if (own.state_key) {                               // дверца: металл и зеркало без окружения были бы чёрными
+          doors.get(own.state_key).parts.push(o);
+          if (mirrorEnv) { o.material.envMap = mirrorEnv; o.material.envMapIntensity = 0.8; }
+        }
         o.castShadow = o.receiveShadow = true;
         if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
         o.visible = groupOn.get('Мебель') !== false && variantOk(o);
@@ -476,7 +482,9 @@ function buildMirrors(root) {
     const b = new THREE.Box3().setFromObject(m), c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3());
     // центр предмета, к которому относится зеркало (все части с тем же id) → куда «наружу»
     const id = dataOf(m).id, own = new THREE.Box3();
-    root.traverse((o) => { if (o.isMesh && o !== m && dataOf(o).id === id) own.expandByObject(o); });
+    root.traverse((o) => {                                 // без открытых дверец: они выступают вперёд и сдвигают центр
+      const u = dataOf(o); if (o.isMesh && o !== m && u.id === id && !(u.state_key && u.state === 'open')) own.expandByObject(o);
+    });
     const oc = own.isEmpty() ? center : own.getCenter(new THREE.Vector3());
     const ax = s.x <= s.y && s.x <= s.z ? 'x' : (s.z <= s.y ? 'z' : 'y');
     const sign = Math.sign(c[ax] - oc[ax]) || 1;
@@ -503,6 +511,7 @@ function buildMirrors(root) {
     ref.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(ref);
     for (const k of [ref.userData.option, ...needOf(ref.userData).map(([k]) => k)])
       if (k && options.has(k)) options.get(k).parts.push(ref);
+    if (doors.has(ref.userData.state_key)) doors.get(ref.userData.state_key).parts.push(ref);   // зеркало на дверце — вместе с ней
     // сама панель тоже зеркальная (запасной вариант, если живое отражение не поддерживается браузером)
     m.material = new THREE.MeshStandardMaterial({ color: 0xc3ccd2, metalness: 0.15, roughness: 0.12, envMap: mirrorEnv, envMapIntensity: 1.2 });
     scene.add(ref);                                          // мировые координаты; галочка слоя скрывает через groups

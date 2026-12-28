@@ -48,6 +48,12 @@ materials:
     src: {color: user, texture: user_photo, texture_size_mm: photo_estimate}
     # прежние варианты: textures/wood_door.png (#98846B, [900, 1200], из маленького фото образца, был размытым),
     #   textures/wood_oak.png (сгенерированный, #C8A27C)
+  oak_light:                               # корпус зеркала-шкафа FAXÄLVEN «под светлый дуб» (цвет снят с модели IKEA)
+    color: "#C2996D"
+    texture: textures/wood_oak.png         # сгенерированный дуб (scripts/10_make_wood_texture.py)
+    texture_size_mm: [900, 1200]
+    roughness: 0.5
+    src: {color: ikea, texture: generated}
   frame_black: {color: "#111111", roughness: 0.7, src: user}          # «рамы в окнах и балконных дверях чёрные»
   hardware_black: {color: "#161616", metallic: 0.6, roughness: 0.35, src: user}   # ручки дверей и накладки скважин — чёрные
   windowsill:  {color: "#F2F1EE", roughness: 0.4, src: assumed}       # подоконник: белый полуглянец (цвет — допущение)

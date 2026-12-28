@@ -4,8 +4,9 @@ meshes; the site gets them only encrypted, scripts/web/encrypt_models.mjs).
     blender --background --python scripts/blender/ikea_items.py
 
 Sources: ikea/furniture/*.glb (git-ignored) from the IKEA product pages: BRIMNES 180×200 grey 495.900.30, HEMNES day-bed white
-903.493.26, SKANSNÄS table 705.632.37 and chair 705.632.42 (brown). Mattresses are our own (IKEA sells them separately).
+903.493.26, SKANSNÄS table 705.632.37 and chair 705.632.42 (brown), FAXÄLVEN mirror cabinet 60×15×95 oak effect 105.441.76. Mattresses are our own (IKEA sells them separately).
 Object property when (true | false) — the state of the item's checkbox (table_open / daybed_open); no property — always shown.
+Object properties door + state (closed | open) — a cabinet door, toggled by a click in the viewer.
 Positions repeat the blocks of data/model/40_furniture.yaml (chairs are read from it through build/geometry.json).
 """
 import json, math, pathlib
@@ -170,3 +171,28 @@ for n, q in places.items():
     s, b = q["Сиденье"], q["Спинка"]; box = [min(s[0], b[0]), min(s[1], b[1]), max(s[2], b[2]), max(s[3], b[3])]
     put(ch, deg, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, when=q["when"])
 export("CHAIRS1")
+
+# ── WC2_MIRROR: FAXÄLVEN на восточной стене санузла 2. Модель лежит на спине: x — вправо (лицом к шкафу), y — вверх, z — от стены ──
+reset(); obs = load("faxalven60_oak")
+q = {p["name"]: p for p in G["WC2_MIRROR"]["parts"]}; a, b = q["Бок_стена"], q["Бок_унитаз"]
+wall, yc, zc = a["rect"][2], (a["rect"][1] + b["rect"][3]) / 2, (a["z0"] + a["z1"]) / 2
+BASE = Matrix(((0, 0, -1, wall * mm), (-1, 0, 0, yc * mm), (0, 1, 0, zc * mm), (0, 0, 0, 1)))
+# открытая дверца — поворот на 90° наружу: зеркало у бока корпуса (±279), полотно от 106 до 384 от стены
+OPEN = {"left": Matrix(((0, 0, -1, -157 * mm), (0, 1, 0, 0), (1, 0, 0, 385 * mm), (0, 0, 0, 1))),
+        "right": Matrix(((0, 0, 1, 157 * mm), (0, 1, 0, 0), (-1, 0, 0, 385 * mm), (0, 0, 0, 1)))}
+
+
+def hang(ob, m, **props):
+    o = bpy.data.objects.new(ob.name + "_put", ob.data); bpy.context.scene.collection.objects.link(o)
+    o.matrix_world = m; o["_out"] = 1
+    for k, v in props.items(): o[k] = v
+
+
+for ob in obs:
+    bx = bounds([v.co for v in ob.data.vertices])
+    if bx[3] - bx[0] > 500: hang(ob, BASE); continue                         # корпус с полками
+    side = "left" if bx[0] < -200 else "right"
+    p = split(ob, lambda b: "leaf" if b[2] >= 94 else "hinge")               # полотно с чашками петель | плечи петель (на корпусе)
+    hang(p["hinge"], BASE)
+    hang(p["leaf"], BASE, door=side, state="closed"); hang(p["leaf"], BASE @ OPEN[side], door=side, state="open")
+export("WC2_MIRROR")
