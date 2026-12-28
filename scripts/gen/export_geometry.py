@@ -28,8 +28,21 @@ def _skirting(m: Model, floor: float):
     if not sk: return []
     t, h = float(sk["thickness"]), float(sk["height"])
     skip = set(sk.get("exclude_rooms", []) or [])
-    gaps = [o.seg.buffer(m.walls[o.wall].thickness / 2 + t + 20, cap_style="flat", join_style="mitre")
+    # a door with a casing: cut just past it, so the strip of an adjacent wall runs up to the casing
+    past = lambda o: max(t, o.casing["thickness"]) + 1 if o.casing else t + 20
+    gaps = [o.seg.buffer(m.walls[o.wall].thickness / 2 + past(o), cap_style="flat", join_style="mitre")
             for o in m.openings.values() if o.sill == 0]
+    for o in m.openings.values():                     # door casings: the strip stops at their outer edges
+        cs = o.casing
+        if not cs or o.sill != 0: continue
+        w = m.walls[o.wall]
+        (sx, sy), (dx, dy), (nx, ny) = wall_frame_at(w, o.offset)
+        P = lambda u, v: (sx + u * dx + v * nx, sy + u * dy + v * ny)
+        fw = m.project.get("frame", {}).get("width", 50)
+        sg = 1 if cs["side"] == "left" else -1
+        ua, ub = fw - cs["gap"] - cs["start"], o.width - fw + cs["gap"] + cs["end"]
+        va, vb = 0, sg * (w.thickness / 2 + max(t, cs["thickness"]) + 1)
+        gaps.append(Polygon([P(ua, va), P(ub, va), P(ub, vb), P(ua, vb)]))
     gaps += [box(*b["rect"]) for b in m.builtin if b.get("z0", 0) == 0 and b.get("type") != "slab"]
     cut = unary_union(gaps) if gaps else None
     # recessed frames (reveal): skirting also runs along both reveal jambs, from the frame out to the room face
@@ -174,6 +187,7 @@ def export_geometry(m: Model, path: pathlib.Path):
             "windowsill": o.windowsill, "sash": o.sash, "handle": o.handle, "transoms": o.transoms,
             **({"frame_sill": o.frame_sill} if o.frame_sill else {}),     # порог рамы (только если задан)
             **({"louver": o.louver} if o.louver else {}),                 # полотно-жалюзи (только если задано)
+            **({"casing": o.casing} if o.casing else {}),                 # наличник (только если задан)
             # floor inside door openings (seamless tile between rooms; a step if the floors differ)
             "threshold": _threshold(m, o, w, floor) if o.sill == 0 else [],
             "footprint": _rings(o.seg.buffer(w.thickness / 2, cap_style="flat", join_style="mitre")),

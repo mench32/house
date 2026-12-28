@@ -43,6 +43,7 @@ class Opening:
     transoms: int = 0                # glazed swing leaf: horizontal sash bars splitting the glass into equal panes
     frame_sill: float = 0            # door: bottom frame bar (threshold) this high above the floor, mm; 0 — no bar
     louver: dict = None              # door: louvered leaf {stile, rail, pitch, blade, angle} — slats instead of a solid leaf
+    casing: dict = None              # {side: left|right, start, end, top, gap, thickness: mm} — door trim on that wall face
     cut: Polygon = None              # footprint through the whole wall thickness
     seg: LineString = None           # opening segment on the wall axis
 
@@ -138,7 +139,7 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
                     bool(o.get("glass", t == "window")), o.get("leaf", "open"), o.get("slide"), reveal=o.get("reveal"),
                     leaf_angle=float(o.get("leaf_angle", 90)), leaf_stop=o.get("leaf_stop"), windowsill=o.get("windowsill"),
                     sash=o.get("sash"), handle=o.get("handle"), transoms=o.get("transoms", 0),
-                    frame_sill=o.get("frame_sill", 0), louver=o.get("louver"))
+                    frame_sill=o.get("frame_sill", 0), louver=o.get("louver"), casing=o.get("casing"))
         lv = O.louver
         if lv is not None and not (t in ("door", "door_entrance") and not O.glass and O.leaf != "none" and isinstance(lv, dict)
                                    and all(isinstance(lv.get(k), (int, float)) and lv[k] > 0
@@ -168,6 +169,16 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
         if rv is not None and (rv.get("side") not in ("left", "right") or not isinstance(rv.get("depth"), (int, float))
                                or not 0 <= rv["depth"] <= W.thickness):
             errors.append(f"проём {oid}: reveal нужно {{side: left|right, depth: 0…{W.thickness:.0f}}}"); continue
+        cs = O.casing
+        if cs is not None:
+            cs = {"gap": 5, "thickness": 10, **cs}
+            fw = proj.get("frame", {}).get("width", 50)
+            if t not in ("door", "door_entrance") or cs.get("side") not in ("left", "right") \
+                    or not all(isinstance(cs.get(k), (int, float)) and cs[k] > 0 for k in ("start", "end", "top", "thickness")) \
+                    or not isinstance(cs["gap"], (int, float)) or not 0 <= cs["gap"] <= fw:
+                errors.append(f"проём {oid}: casing только у распашной двери: {{side: left|right, start, end, top, "
+                              f"thickness > 0, gap: 0…{fw:.0f}}} (мм)"); continue
+            O.casing = {"side": cs["side"], **{k: float(cs[k]) for k in ("start", "end", "top", "gap", "thickness")}}
         ws = O.windowsill
         if ws is not None:
             if rv is None or O.sill <= 0:
@@ -285,8 +296,11 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
         if fd is not None and not (isinstance(fd, (int, float)) and 0 <= fd < 100):
             errors.append(f"встроенное {bid}: front_drop — на сколько фасады ниже дна корпуса, мм (0…100)")
         pr = b.get("plinth_recess")
-        if pr is not None and not (isinstance(pr, (int, float)) and 18 <= pr < 200):
-            errors.append(f"встроенное {bid}: plinth_recess — от лица фасадов до цоколя, мм (18…200)")
+        if pr is not None and not (isinstance(pr, (int, float)) and 0 <= pr < 200):
+            errors.append(f"встроенное {bid}: plinth_recess — от лица фасадов до цоколя, мм (0…200)")
+        pg = b.get("plinth_gap")
+        if pg is not None and not (isinstance(pg, (int, float)) and 0 <= pg <= 50):
+            errors.append(f"встроенное {bid}: plinth_gap — зазор от цоколя до фасадов, мм (0…50)")
         if b.get("room") and b["room"] in rooms:
             if not rooms[b["room"]].poly.buffer(5).contains(box(*r)):
                 errors.append(f"встроенное {bid}: не помещается в помещение {b['room']} (залезает в стену?)")

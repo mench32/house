@@ -464,6 +464,14 @@ def build_openings(root, data):
             obox(f"Рама_{o['id']}_B", o, fw, w - fw, va_, vb_, z0, z0 + fw, cf, pr)
         elif o.get("frame_sill"):                     # door threshold bar: bottom frame member between the jambs
             obox(f"Рама_{o['id']}_B", o, fw, w - fw, va_, vb_, z0, z0 + o["frame_sill"], cf, pr)
+        cs = o.get("casing")
+        if cs:                                        # trim on one wall face, over the frame: inner edge = leaf edge + gap
+            sg = 1 if cs["side"] == "left" else -1
+            vi, vo = sorted((sg * t / 2, sg * (t / 2 + cs["thickness"])))
+            ua, ub, zt = fw - cs["gap"], w - fw + cs["gap"], z1 - fw + cs["gap"]
+            obox(f"Наличник_{o['id']}_L", o, ua - cs["start"], ua, vi, vo, z0, zt, cf, pr)
+            obox(f"Наличник_{o['id']}_R", o, ub, ub + cs["end"], vi, vo, z0, zt, cf, pr)
+            obox(f"Наличник_{o['id']}_T", o, ua - cs["start"], ub + cs["end"], vi, vo, zt, zt + cs["top"], cf, pr)
         ws = o.get("windowsill")
         if ws and rv:                                 # windowsill: fills the reveal up to the frame, sticks out of the wall
             sg = 1 if rv["side"] == "left" else -1    # by `protrude` and past both jambs by `ears`
@@ -875,7 +883,7 @@ def build_builtin(root, data):
                 prism(f"Цоколь_{b['id']}", _rect(*pb), [], z0, z0 + pl, coll, {"kind": "builtin_plinth", **base})
             gg = b.get("grip_gap", 0)                 # handleless: fronts stop gg below the top, body recessed there
             fd = b.get("front_drop", 0)               # handleless wall units: fronts hang fd below the body
-            doors = _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl, z1 - gg + 3 if gg else z1, coll,
+            doors = _fronts(f"Фасад_{b['id']}", strip, f, max(1, int(b.get("doors", 2))), z0 + pl + (b.get("plinth_gap", 3) - 3 if pl else 0), z1 - gg + 3 if gg else z1, coll,
                             {"kind": "builtin_front", **base}, hinges=b.get("hinges"), key=b["id"],
                             drawers=b.get("drawers"), drawer_gap=b.get("drawer_gap", gg or 30), body=body, widths=b.get("door_widths"))
             bz1 = z1 - gg                             # body top (below the grip gap)
