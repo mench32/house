@@ -242,7 +242,7 @@ function loadIkeaSofa(id) {
 }
 // кровати, стол, стулья, зеркало-шкаф: ikea/item_<id>.glb (scripts/blender/ikea_items.py), сразу в координатах квартиры. when у детали —
 // положение галочки предмета (стол раздвинут, кушетка разложена); door + state — дверца шкафа (клик ловит блок). Блоки прозрачны, но держат столкновения и клики.
-const IKEA_ITEMS = ['BED1', 'DAYBED1', 'TABLE1', 'CHAIRS1', 'WC2_MIRROR'];
+const IKEA_ITEMS = ['BED1', 'DAYBED1', 'TABLE1', 'CHAIRS1', 'WC2_MIRROR', 'WC1_MIRROR'];
 function loadIkeaItem(id) {
   if (!ikeaBytes || ikeaSofas.has(id)) return Promise.resolve();
   ikeaSofas.add(id);

@@ -52,7 +52,7 @@ def split(ob, classify):
     for v, k in zip(me.vertices, ks): comp.setdefault(find(k), []).append(v.co)
     cls = {c: classify(bounds(cos)) for c, cos in comp.items()}
     vkey = [cls[find(k)] for k in ks]; res = {}
-    for g in set(cls.values()):
+    for g in dict.fromkeys(cls.values()):            # порядок постоянный → одинаковый файл при каждом запуске
         o = ob.copy(); o.data = me.copy(); bpy.context.scene.collection.objects.link(o)
         bm = bmesh.new(); bm.from_mesh(o.data); bm.verts.ensure_lookup_table()
         bmesh.ops.delete(bm, geom=[v for v, k in zip(bm.verts, vkey) if k != g], context="VERTS")
@@ -172,11 +172,7 @@ for n, q in places.items():
     put(ch, deg, (box[0] + box[2]) / 2, (box[1] + box[3]) / 2, when=q["when"])
 export("CHAIRS1")
 
-# ── WC2_MIRROR: FAXÄLVEN на восточной стене санузла 2. Модель лежит на спине: x — вправо (лицом к шкафу), y — вверх, z — от стены ──
-reset(); obs = load("faxalven60_oak")
-q = {p["name"]: p for p in G["WC2_MIRROR"]["parts"]}; a, b = q["Бок_стена"], q["Бок_унитаз"]
-wall, yc, zc = a["rect"][2], (a["rect"][1] + b["rect"][3]) / 2, (a["z0"] + a["z1"]) / 2
-BASE = Matrix(((0, 0, -1, wall * mm), (-1, 0, 0, yc * mm), (0, 1, 0, zc * mm), (0, 0, 0, 1)))
+# ── WC2_MIRROR, WC1_MIRROR: FAXÄLVEN над раковинами. Модель лежит на спине: x — вправо (лицом к шкафу), y — вверх, z — от стены ──
 # открытая дверца — поворот на 90° наружу: зеркало у бока корпуса (±279), полотно от 106 до 384 от стены
 OPEN = {"left": Matrix(((0, 0, -1, -157 * mm), (0, 1, 0, 0), (1, 0, 0, 385 * mm), (0, 0, 0, 1))),
         "right": Matrix(((0, 0, 1, 157 * mm), (0, 1, 0, 0), (-1, 0, 0, 385 * mm), (0, 0, 0, 1)))}
@@ -188,11 +184,23 @@ def hang(ob, m, **props):
     for k, v in props.items(): o[k] = v
 
 
-for ob in obs:
-    bx = bounds([v.co for v in ob.data.vertices])
-    if bx[3] - bx[0] > 500: hang(ob, BASE); continue                         # корпус с полками
-    side = "left" if bx[0] < -200 else "right"
-    p = split(ob, lambda b: "leaf" if b[2] >= 94 else "hinge")               # полотно с чашками петель | плечи петель (на корпусе)
-    hang(p["hinge"], BASE)
-    hang(p["leaf"], BASE, door=side, state="closed"); hang(p["leaf"], BASE @ OPEN[side], door=side, state="open")
-export("WC2_MIRROR")
+def faxalven(item, wall):
+    """wall — сторона помещения, где висит шкаф: east (лицом на запад) | south (лицом на север). Место — по блокам предмета."""
+    reset(); obs = load("faxalven60_oak")
+    P = G[item]["parts"]; rs = [q["rect"] for q in P if q.get("state") is None]
+    x0, y0, x1, y1 = min(r[0] for r in rs), min(r[1] for r in rs), max(r[2] for r in rs), max(r[3] for r in rs)
+    zc = (min(q["z0"] for q in P) + max(q["z1"] for q in P)) / 2
+    base = {"east": Matrix(((0, 0, -1, x1 * mm), (-1, 0, 0, (y0 + y1) / 2 * mm), (0, 1, 0, zc * mm), (0, 0, 0, 1))),
+            "south": Matrix(((-1, 0, 0, (x0 + x1) / 2 * mm), (0, 0, 1, y0 * mm), (0, 1, 0, zc * mm), (0, 0, 0, 1)))}[wall]
+    for ob in obs:
+        bx = bounds([v.co for v in ob.data.vertices])
+        if bx[3] - bx[0] > 500: hang(ob, base); continue                     # корпус с полками
+        side = "left" if bx[0] < -200 else "right"
+        p = split(ob, lambda b: "leaf" if b[2] >= 94 else "hinge")           # полотно с чашками петель | плечи петель (на корпусе)
+        hang(p["hinge"], base)
+        hang(p["leaf"], base, door=side, state="closed"); hang(p["leaf"], base @ OPEN[side], door=side, state="open")
+    export(item)
+
+
+faxalven("WC2_MIRROR", "east")
+faxalven("WC1_MIRROR", "south")

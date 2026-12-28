@@ -1348,6 +1348,36 @@ furniture:
       - {name: Дверца_правая_откр, rect: [7716, -4196, 7994, -4183], z0: 1224, z1: 2023, material: ldsp_white, door: right, state: open}
       - {name: Зеркало_правое_откр, rect: [7716, -4199, 7994, -4196], z0: 1224, z1: 2023, material: mirror, door: right, state: open}
 
+  # Санузел 1 (спальня): такое же зеркало-шкаф FAXÄLVEN, как WC2_MIRROR (со слов 2026-12-28) — над раковиной WC1_BASIN, край в край
+  #   с ней (x 6400…7000), на стене душа (y −1900). Низ 1100, верх 2050 — как в санузле 2 (допущение).
+  #   Дверцы: left — у душа, right — у стены с дверью D4.
+  - id: WC1_MIRROR
+    desc: "Зеркало-шкаф IKEA FAXÄLVEN 60×15×95, под светлый дуб, 2 зеркальные дверцы, санузел 1"
+    room: WC1
+    src: {size: ikea, position: user, height: assumed, details: ikea, open_state: assumed}
+    parts:
+      - {name: Бок_душ, rect: [6982, -1900, 7000, -1750], z0: 1100, z1: 2050, material: oak_light}
+      - {name: Бок_дверь, rect: [6400, -1900, 6418, -1750], z0: 1100, z1: 2050, material: oak_light}
+      - {name: Верх, rect: [6418, -1900, 6982, -1750], z0: 2025, z1: 2050, material: oak_light, grain: x}
+      - {name: Низ, rect: [6418, -1900, 6982, -1750], z0: 1100, z1: 1121, material: oak_light, grain: x}
+      - {name: Задняя, rect: [6418, -1900, 6982, -1881], z0: 1121, z1: 2025, material: oak_light}
+      - {name: Дно_шкафа, rect: [6418, -1881, 6982, -1794], z0: 1250, z1: 1272, material: oak_light, grain: x}
+      - {name: Полка_стекло1, rect: [6420, -1881, 6980, -1797], z0: 1411, z1: 1417, material: glass}
+      - {name: Полка_стекло2, rect: [6420, -1881, 6980, -1797], z0: 1611, z1: 1617, material: glass}
+      - {name: Полка_стекло3, rect: [6420, -1881, 6980, -1797], z0: 1811, z1: 1817, material: glass}
+      - {name: Свет_душ, rect: [6981, -1774, 6982, -1763], z0: 1121, z1: 2025, material: led_off}
+      - {name: Свет_дверь, rect: [6418, -1774, 6419, -1763], z0: 1121, z1: 2025, material: led_off}
+      - {name: Свет_верх, rect: [6419, -1774, 6981, -1763], z0: 2024, z1: 2025, material: led_off}
+      - {name: Свет_низ, rect: [6419, -1774, 6981, -1763], z0: 1121, z1: 1122, material: led_off}
+      - {name: Дверца_левая, rect: [6701, -1794, 6979, -1781], z0: 1224, z1: 2023, material: ldsp_white, door: left, state: closed}
+      - {name: Зеркало_левое, rect: [6701, -1781, 6979, -1778], z0: 1224, z1: 2023, material: mirror, door: left, state: closed}
+      - {name: Дверца_правая, rect: [6421, -1794, 6699, -1781], z0: 1224, z1: 2023, material: ldsp_white, door: right, state: closed}
+      - {name: Зеркало_правое, rect: [6421, -1781, 6699, -1778], z0: 1224, z1: 2023, material: mirror, door: right, state: closed}
+      - {name: Дверца_левая_откр, rect: [6963, -1794, 6976, -1516], z0: 1224, z1: 2023, material: ldsp_white, door: left, state: open}
+      - {name: Зеркало_левое_откр, rect: [6976, -1794, 6979, -1516], z0: 1224, z1: 2023, material: mirror, door: left, state: open}
+      - {name: Дверца_правая_откр, rect: [6424, -1794, 6437, -1516], z0: 1224, z1: 2023, material: ldsp_white, door: right, state: open}
+      - {name: Зеркало_правое_откр, rect: [6421, -1794, 6424, -1516], z0: 1224, z1: 2023, material: mirror, door: right, state: open}
+
   # Санузел 1 (малый): такой же подвесной унитаз, как WC2_TOILET (со слов 2026-12-02).
   #   Если смотреть от двери D4 — в левом дальнем углу: на дальней (восточной, к малому балкону) стене, от левой (северной) стены 200
   #   → y −450…−810, ось −630; x 7560…8100. Размеры, высоты, сиденье и кнопка смыва — как у WC2_TOILET.
