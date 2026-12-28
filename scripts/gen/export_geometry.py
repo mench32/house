@@ -39,10 +39,10 @@ def _skirting(m: Model, floor: float):
         (sx, sy), (dx, dy), (nx, ny) = wall_frame_at(w, o.offset)
         P = lambda u, v: (sx + u * dx + v * nx, sy + u * dy + v * ny)
         fw = m.project.get("frame", {}).get("width", 50)
-        sg = 1 if cs["side"] == "left" else -1
         ua, ub = fw - cs["gap"] - cs["start"], o.width - fw + cs["gap"] + cs["end"]
-        va, vb = 0, sg * (w.thickness / 2 + max(t, cs["thickness"]) + 1)
-        gaps.append(Polygon([P(ua, va), P(ub, va), P(ub, vb), P(ua, vb)]))
+        for sg in {"left": (1,), "right": (-1,), "both": (1, -1)}[cs["side"]]:
+            va, vb = 0, sg * (w.thickness / 2 + max(t, cs["thickness"]) + 1)
+            gaps.append(Polygon([P(ua, va), P(ub, va), P(ub, vb), P(ua, vb)]))
     gaps += [box(*b["rect"]) for b in m.builtin if b.get("z0", 0) == 0 and b.get("type") != "slab"]
     cut = unary_union(gaps) if gaps else None
     # recessed frames (reveal): skirting also runs along both reveal jambs, from the frame out to the room face

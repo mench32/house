@@ -43,7 +43,7 @@ class Opening:
     transoms: int = 0                # glazed swing leaf: horizontal sash bars splitting the glass into equal panes
     frame_sill: float = 0            # door: bottom frame bar (threshold) this high above the floor, mm; 0 — no bar
     louver: dict = None              # door: louvered leaf {stile, rail, pitch, blade, angle} — slats instead of a solid leaf
-    casing: dict = None              # {side: left|right, start, end, top, gap, thickness: mm} — door trim on that wall face
+    casing: dict = None              # {side: left|right|both, start, end, top, gap, thickness: mm} — door trim on that wall face (or both)
     cut: Polygon = None              # footprint through the whole wall thickness
     seg: LineString = None           # opening segment on the wall axis
 
@@ -173,10 +173,10 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
         if cs is not None:
             cs = {"gap": 5, "thickness": 10, **cs}
             fw = proj.get("frame", {}).get("width", 50)
-            if t not in ("door", "door_entrance") or cs.get("side") not in ("left", "right") \
+            if t not in ("door", "door_entrance") or cs.get("side") not in ("left", "right", "both") \
                     or not all(isinstance(cs.get(k), (int, float)) and cs[k] > 0 for k in ("start", "end", "top", "thickness")) \
                     or not isinstance(cs["gap"], (int, float)) or not 0 <= cs["gap"] <= fw:
-                errors.append(f"проём {oid}: casing только у распашной двери: {{side: left|right, start, end, top, "
+                errors.append(f"проём {oid}: casing только у распашной двери: {{side: left|right|both, start, end, top, "
                               f"thickness > 0, gap: 0…{fw:.0f}}} (мм)"); continue
             O.casing = {"side": cs["side"], **{k: float(cs[k]) for k in ("start", "end", "top", "gap", "thickness")}}
         ws = O.windowsill

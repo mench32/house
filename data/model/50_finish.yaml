@@ -198,6 +198,14 @@ assign:
   builtin.KB2.edge: wood
   builtin.KB2.gap: hardware_black          # щель под пальцы — чёрный профиль (по фото 2026-12-23)
   builtin.sink: sink_steel                 # мойка
+  builtin.WC1_BASIN.top: ceramic_white     # раковина в санузле 1 — белая (по фото 2026-12-28)
+  builtin.WC1_BOWL.sink: ceramic_white
+  builtin.WC1_VANITY.body: ldsp_white      # тумба под ней — белая, фасады глянцевые
+  builtin.WC1_VANITY.front: ceramic_white
+  builtin.WC2_BASIN.top: ceramic_white     # санузел 2 — такая же
+  builtin.WC2_BOWL.sink: ceramic_white
+  builtin.WC2_VANITY.body: ldsp_white
+  builtin.WC2_VANITY.front: ceramic_white
   builtin.KB2.front: wood
   builtin.KB1.plinth: plinth_light_grey    # цоколь (утопленная планка внизу) — очень светло-серый
   builtin.KB2.plinth: plinth_light_grey

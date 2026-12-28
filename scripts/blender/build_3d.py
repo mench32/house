@@ -26,7 +26,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "75"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "76"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -456,6 +456,11 @@ def build_openings(root, data):
         if rv:                                        # frame set back rv.depth from the wall face on rv.side
             vc = (1 if rv["side"] == "left" else -1) * (t / 2 - rv["depth"] - fd / 2)
         va_, vb_ = vc - v, vc + v
+        cs = o.get("casing")
+        cs_sides = {"left": (1,), "right": (-1,), "both": (1, -1)}[cs["side"]] if cs else ()
+        if cs and is_door and not rv and not o["glass"]:      # jamb lining ends flush with the wall under the casing
+            if 1 in cs_sides: vb_ = t / 2
+            if -1 in cs_sides: va_ = -t / 2
         pr = {"kind": "frame", **base}
         obox(f"Рама_{o['id']}_L", o, 0, fw, va_, vb_, z0, z1, cf, pr)
         obox(f"Рама_{o['id']}_R", o, w - fw, w, va_, vb_, z0, z1, cf, pr)
@@ -464,14 +469,13 @@ def build_openings(root, data):
             obox(f"Рама_{o['id']}_B", o, fw, w - fw, va_, vb_, z0, z0 + fw, cf, pr)
         elif o.get("frame_sill"):                     # door threshold bar: bottom frame member between the jambs
             obox(f"Рама_{o['id']}_B", o, fw, w - fw, va_, vb_, z0, z0 + o["frame_sill"], cf, pr)
-        cs = o.get("casing")
-        if cs:                                        # trim on one wall face, over the frame: inner edge = leaf edge + gap
-            sg = 1 if cs["side"] == "left" else -1
+        for sg in cs_sides:                           # trim on the wall face(s), over the frame: inner edge = leaf edge + gap
+            tag = "_2" if sg != cs_sides[0] else ""
             vi, vo = sorted((sg * t / 2, sg * (t / 2 + cs["thickness"])))
             ua, ub, zt = fw - cs["gap"], w - fw + cs["gap"], z1 - fw + cs["gap"]
-            obox(f"Наличник_{o['id']}_L", o, ua - cs["start"], ua, vi, vo, z0, zt, cf, pr)
-            obox(f"Наличник_{o['id']}_R", o, ub, ub + cs["end"], vi, vo, z0, zt, cf, pr)
-            obox(f"Наличник_{o['id']}_T", o, ua - cs["start"], ub + cs["end"], vi, vo, zt, zt + cs["top"], cf, pr)
+            obox(f"Наличник_{o['id']}_L{tag}", o, ua - cs["start"], ua, vi, vo, z0, zt, cf, pr)
+            obox(f"Наличник_{o['id']}_R{tag}", o, ub, ub + cs["end"], vi, vo, z0, zt, cf, pr)
+            obox(f"Наличник_{o['id']}_T{tag}", o, ua - cs["start"], ub + cs["end"], vi, vo, zt, zt + cs["top"], cf, pr)
         ws = o.get("windowsill")
         if ws and rv:                                 # windowsill: fills the reveal up to the frame, sticks out of the wall
             sg = 1 if rv["side"] == "left" else -1    # by `protrude` and past both jambs by `ears`
