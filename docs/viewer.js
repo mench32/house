@@ -122,10 +122,10 @@ new GLTFLoader().load(CFG.glb + '?v=' + Date.now(), (gltf) => {
       if (!options.has(id)) options.set(id, { label, choices: ch.split('|').map((c) => c.split('=')), parts: [], value: dflt });
     }
     if (u.recolor && o.material) {                         // переключатель цвета: материал → цвет варианта (recolor)
-      const [id, label, dflt, ch, cols] = String(u.recolor).split('~');
+      const [id, label, dflt, ch, cols, flat] = String(u.recolor).split('~');
       if (!options.has(id)) options.set(id, { label, choices: ch.split('|').map((c) => c.split('=')), parts: [], value: dflt,
-                                              colors: new Map(cols.split('|').map((c) => c.split('='))), materials: new Map() });
-      options.get(id).materials.set(o.material, o.material.color.clone());   // свой цвет — у варианта по умолчанию
+                                              colors: new Map(cols.split('|').map((c) => c.split('='))), materials: new Map(), flat: !!flat });
+      options.get(id).materials.set(o.material, { color: o.material.color.clone(), map: o.material.map });   // свой цвет — у варианта по умолчанию
     }
     if ((u.kind === 'wall' || u.kind === 'railing_glass' || u.kind === 'furniture' || (u.kind || '').startsWith('builtin')) && !u.soft) colliders.push(o);   // soft — шторы: сквозь них можно пройти
     o.castShadow = u.kind !== 'glass' && u.kind !== 'railing_glass' && !(o.material && o.material.transparent); o.receiveShadow = true;
@@ -252,6 +252,7 @@ function loadIkeaItem(id) {
     modelRoot.traverse((o) => { if (o.isMesh && dataOf(o).id === id) { blocks.push(o); src = src || dataOf(o); } });
     if (!src) return;
     const opt = [...blocks].map((m) => dataOf(m).option).find(Boolean);
+    const paint = [...blocks].map((m) => dataOf(m).recolor).find(Boolean), paintOpt = paint && options.get(paint.split('~')[0]);
     gltf.scene.updateMatrixWorld(true);
     for (const node of [...gltf.scene.children]) {         // узел — деталь (у нескольких материалов меши внутри него)
       const w = node.userData.when, own = { kind: 'ikea', id, group: 'Мебель' };
@@ -270,9 +271,11 @@ function loadIkeaItem(id) {
         }
         o.castShadow = o.receiveShadow = true;
         if (o.material.map) o.material.map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        if (paintOpt && paintOpt.flat && o.material.map) paintOpt.materials.set(o.material, { color: o.material.color.clone(), map: o.material.map, ikea: true });
         o.visible = groupOn.get('Мебель') !== false && variantOk(o);
       });
     }
+    if (paintOpt) paintOption(paintOpt);                   // выбранный цвет — и на настоящей модели
     for (const m of blocks) m.material = none;
     scene.add(gltf.scene);
     gltf.scene.traverse((o) => { o.updateMatrix(); o.matrixAutoUpdate = false; });
@@ -852,10 +855,38 @@ let modelRoot = null;
 
 // ── интерфейс ──────────────────────────────────────────
 function setVisible(name, on) { groupOn.set(name, on); for (const m of groups.get(name) || []) m.visible = on && variantOk(m); sceneChanged(); }
+// Переключатель цвета (recolor): цвет варианта ложится на рисунок материала (ткань), при flat — вместо рисунка (белый вместо дерева).
+// ikea — материал настоящей модели: дерево, металл и свет на одной картинке, перекрашивается только дерево.
+function paintOption(opt) {
+  if (!opt.materials) return;
+  const c = opt.colors.get(opt.value);
+  for (const [m, own] of opt.materials) {
+    if (c && !own.ikea) m.color.set(c); else m.color.copy(own.color);
+    if (!opt.flat) continue;
+    const map = !c ? own.map : own.ikea ? woodPainted(own, c) : null;
+    if (m.map !== map) { m.map = map; m.needsUpdate = true; }
+  }
+}
+function woodPainted(own, color) {                         // копия картинки: пиксели цвета дерева (красный заметно больше синего) → color
+  own.painted = own.painted || new Map();
+  if (own.painted.has(color)) return own.painted.get(color);
+  const src = own.map, cv = document.createElement('canvas'); cv.width = src.image.width; cv.height = src.image.height;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(src.image, 0, 0);
+  const im = g.getImageData(0, 0, cv.width, cv.height), d = im.data, to = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
+  for (let i = 0; i < d.length; i += 4) {
+    const t = Math.min(1, Math.max(0, (d[i] - d[i + 2] - 24) / 24));   // плавно на стыке с металлом и белым
+    if (t) for (let k = 0; k < 3; k++) d[i + k] += (to[k] - d[i + k]) * t;
+  }
+  g.putImageData(im, 0, 0);
+  const tex = new THREE.CanvasTexture(cv);
+  for (const k of ['flipY', 'colorSpace', 'wrapS', 'wrapT', 'magFilter', 'minFilter', 'anisotropy', 'channel']) tex[k] = src[k];
+  own.painted.set(color, tex);
+  return tex;
+}
 function setOption(id, value) {           // value: true|false (галочка) или id варианта (выбор)
   const opt = options.get(id); if (!opt) return;
   opt.value = value;
-  if (opt.materials) for (const [m, own] of opt.materials) opt.colors.has(value) ? m.color.set(opt.colors.get(value)) : m.color.copy(own);
+  paintOption(opt);
   if (id === 'sofa_color') recolorIkea();
   if (id === 'sofa' && ikeaLazy) loadIkeaSofa(value);
   for (const m of opt.parts) m.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(m);

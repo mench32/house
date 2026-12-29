@@ -356,6 +356,8 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
                 if (opt or {}).get("id") == o["id"] or o["id"] in seen_opts:
                     errors.append(f"мебель {fid}: options/{o['id']} — такой переключатель уже есть"); continue
                 seen_opts[o["id"]] = (fid, o)
+                if "flat" in o and not ("recolor" in o and isinstance(o["flat"], bool)):
+                    errors.append(f"мебель {fid}: options/{o['id']}: flat: true|false — только вместе с recolor")
                 if "recolor" in o:           # переключатель цвета: материал деталей предмета → color варианта
                     if not any(p.get("material") == o["recolor"] for p in f.get("parts", [])):
                         errors.append(f"мебель {fid}: options/{o['id']}: recolor — нет деталей из материала {o['recolor']}")

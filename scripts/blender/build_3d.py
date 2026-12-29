@@ -26,7 +26,7 @@ LAYER_ORDER = [("shell", "1 Коробка"), ("openings", "2 Проёмы"), ("
                ("appliances", "5 Техника")]
 SERVICE = "0 Служебное"
 CUTTERS = "Вырезы"
-BUILDER_VERSION = "76"   # bump when builder code changes → layers rebuild
+BUILDER_VERSION = "77"   # bump when builder code changes → layers rebuild
 
 # ───────────────────────── helpers ─────────────────────────
 
@@ -1285,11 +1285,12 @@ def build_furniture(root, data, group="Мебель"):
                     props.update(options_meta=";".join(
                         "~".join((o["id"], o.get("label", o["id"]), o["default"],
                                   "|".join(f"{c['id']}={c.get('label', c['id'])}" for c in o["choices"]))) for o in own))
-            for o in f.get("options") or []:   # переключатель цвета: «id~подпись~по умолчанию~id=подпись|…~id=#цвет|…»
+            for o in f.get("options") or []:   # переключатель цвета: «id~подпись~по умолчанию~id=подпись|…~id=#цвет|…[~flat]»
                 if o.get("recolor") and o["recolor"] == part.get("material"):
                     props.update(recolor="~".join((o["id"], o.get("label", o["id"]), o["default"],
                                                    "|".join(f"{c['id']}={c.get('label', c['id'])}" for c in o["choices"]),
-                                                   "|".join(f"{c['id']}={c['color']}" for c in o["choices"] if c.get("color")))))
+                                                   "|".join(f"{c['id']}={c['color']}" for c in o["choices"] if c.get("color")))
+                                                  + (("flat",) if o.get("flat") else ())))
             if part.get("light"):          # светящаяся деталь: лента (down / up — свет по её длине) или светильник (point)
                 props.update(light_dir=part["light"])
             if part.get("door"):           # дверца: клик в просмотрщике открывает / закрывает (ключ «CAB1:right»)
