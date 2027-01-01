@@ -21,10 +21,10 @@ build_model data/storage build/storage storage
 
 WEB="index.html storage.html viewer.js viewer.css raskroj.html"
 for f in $WEB; do cp "scripts/web/$f" build/web/; done
-cp build/site.json build/terrain.bin build/web/
+cp build/site.json build/terrain.bin build/dims.json build/web/
 # страница для GitHub Pages (папка docs/ в репозитории)
 mkdir -p docs
-cd build/web && cp $WEB apt205.glb storage.glb site.json terrain.bin ../../docs/ && cd ../..
+cd build/web && cp $WEB apt205.glb storage.glb site.json terrain.bin dims.json ../../docs/ && cd ../..
 # метка версии у скрипта и стилей: телефон/браузер не возьмёт старые из кэша (GitHub Pages кэширует на 10 мин)
 V=$(date +%Y%m%d%H%M%S)
 for f in docs/index.html docs/storage.html; do      # -i.bak: работает и в macOS, и в Linux

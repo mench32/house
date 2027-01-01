@@ -1,0 +1,1626 @@
+{
+ "units": "mm",
+ "rooms": [
+  {
+   "id": "BR1",
+   "name": "Спальня 1",
+   "edges": [
+    {
+     "a": [
+      0.0,
+      -4250.0
+     ],
+     "b": [
+      3150.0,
+      -4250.0
+     ],
+     "len": 3150.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E1"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      3150.0,
+      -4250.0
+     ],
+     "b": [
+      3150.0,
+      -250.0
+     ],
+     "len": 4000.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I1"
+     ],
+     "openings": [
+      {
+       "id": "D2",
+       "s0": 40.0,
+       "s1": 880.0,
+       "z0": 0.0,
+       "z1": 2100.0,
+       "width_exact": true,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      3150.0,
+      -250.0
+     ],
+     "b": [
+      0.0,
+      -250.0
+     ],
+     "len": 3150.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E1",
+      "E2"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      0.0,
+      -250.0
+     ],
+     "b": [
+      0.0,
+      -4250.0
+     ],
+     "len": 4000.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E1"
+     ],
+     "openings": [
+      {
+       "id": "WN1",
+       "s0": -0.0,
+       "s1": 1750.0,
+       "z0": 490.0,
+       "z1": 2520.0,
+       "width_exact": false,
+       "height_exact": true,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    }
+   ]
+  },
+  {
+   "id": "BR2",
+   "name": "Спальня 2",
+   "edges": [
+    {
+     "a": [
+      6300.0,
+      700.0
+     ],
+     "b": [
+      3250.0,
+      700.0
+     ],
+     "len": 3050.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E2"
+     ],
+     "openings": [
+      {
+       "id": "WN2",
+       "s0": 750.0,
+       "s1": 2520.0,
+       "z0": 490.0,
+       "z1": 2520.0,
+       "width_exact": false,
+       "height_exact": true,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      3250.0,
+      700.0
+     ],
+     "b": [
+      3250.0,
+      -3200.0
+     ],
+     "len": 3900.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E1",
+      "E2",
+      "I1"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      3250.0,
+      -3200.0
+     ],
+     "b": [
+      6300.0,
+      -3200.0
+     ],
+     "len": 3050.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I5"
+     ],
+     "openings": [
+      {
+       "id": "D3",
+       "s0": 2090.0,
+       "s1": 3000.0,
+       "z0": 0.0,
+       "z1": 2220.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      6300.0,
+      -3200.0
+     ],
+     "b": [
+      6300.0,
+      700.0
+     ],
+     "len": 3900.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E2",
+      "E3",
+      "I2"
+     ],
+     "openings": [
+      {
+       "id": "D4",
+       "s0": 1920.0,
+       "s1": 2880.0,
+       "z0": 0.0,
+       "z1": 2220.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    }
+   ]
+  },
+  {
+   "id": "WC1",
+   "name": "Санузел 1 (душ)",
+   "edges": [
+    {
+     "a": [
+      6400.0,
+      -250.0
+     ],
+     "b": [
+      6400.0,
+      -1900.0
+     ],
+     "len": 1650.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I2"
+     ],
+     "openings": [
+      {
+       "id": "D4",
+       "s0": 70.0,
+       "s1": 1030.0,
+       "z0": 0.0,
+       "z1": 2220.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      6400.0,
+      -1900.0
+     ],
+     "b": [
+      8100.0,
+      -1900.0
+     ],
+     "len": 1700.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I3"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      8100.0,
+      -1900.0
+     ],
+     "b": [
+      8100.0,
+      -250.0
+     ],
+     "len": 1650.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E3b"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      8100.0,
+      -250.0
+     ],
+     "b": [
+      6400.0,
+      -250.0
+     ],
+     "len": 1700.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E2",
+      "E3"
+     ],
+     "openings": [
+      {
+       "id": "WN3",
+       "s0": 0.0,
+       "s1": 700.0,
+       "z0": 1500.0,
+       "z1": 2100.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": false,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    }
+   ]
+  },
+  {
+   "id": "WC2",
+   "name": "Санузел 2 (ванна)",
+   "edges": [
+    {
+     "a": [
+      6400.0,
+      -2000.0
+     ],
+     "b": [
+      6400.0,
+      -4400.0
+     ],
+     "len": 2400.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I2"
+     ],
+     "openings": [
+      {
+       "id": "D5",
+       "s0": 1339.5,
+       "s1": 2259.5,
+       "z0": 0.0,
+       "z1": 2220.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      6400.0,
+      -4400.0
+     ],
+     "b": [
+      8100.0,
+      -4400.0
+     ],
+     "len": 1700.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I6b"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      8100.0,
+      -4400.0
+     ],
+     "b": [
+      8100.0,
+      -2000.0
+     ],
+     "len": 2400.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E3b",
+      "E4",
+      "I4"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      8100.0,
+      -2000.0
+     ],
+     "b": [
+      6400.0,
+      -2000.0
+     ],
+     "len": 1700.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I3"
+     ],
+     "openings": [],
+     "exact": false
+    }
+   ]
+  },
+  {
+   "id": "HALL",
+   "name": "Холл",
+   "edges": [
+    {
+     "a": [
+      6300.0,
+      -4380.5
+     ],
+     "b": [
+      6300.0,
+      -3319.5
+     ],
+     "len": 1061.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I2"
+     ],
+     "openings": [
+      {
+       "id": "D5",
+       "s0": 121.0,
+       "s1": 1041.0,
+       "z0": 0.0,
+       "z1": 2220.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": true
+    },
+    {
+     "a": [
+      6300.0,
+      -3319.5
+     ],
+     "b": [
+      3250.0,
+      -3319.5
+     ],
+     "len": 3050.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I5"
+     ],
+     "openings": [
+      {
+       "id": "D3",
+       "s0": 50.0,
+       "s1": 960.0,
+       "z0": 0.0,
+       "z1": 2220.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      3250.0,
+      -3319.5
+     ],
+     "b": [
+      3250.0,
+      -4380.5
+     ],
+     "len": 1061.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E1",
+      "I1"
+     ],
+     "openings": [
+      {
+       "id": "D2",
+       "s0": 50.5,
+       "s1": 890.5,
+       "z0": 0.0,
+       "z1": 2100.0,
+       "width_exact": true,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": true
+    },
+    {
+     "a": [
+      3250.0,
+      -4380.5
+     ],
+     "b": [
+      6300.0,
+      -4380.5
+     ],
+     "len": 3050.0,
+     "z0": 0.0,
+     "z1": 2545.0,
+     "height_exact": false,
+     "walls": [
+      "I6"
+     ],
+     "openings": [
+      {
+       "id": "D6",
+       "s0": 2190.0,
+       "s1": 3050.0,
+       "z0": 0.0,
+       "z1": 2160.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    }
+   ]
+  },
+  {
+   "id": "LDK",
+   "name": "Гостиная + столовая + кухня",
+   "edges": [
+    {
+     "a": [
+      3250.0,
+      -4500.0
+     ],
+     "b": [
+      3250.0,
+      -8260.0
+     ],
+     "len": 3760.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E5"
+     ],
+     "openings": [
+      {
+       "id": "D8",
+       "s0": 120.0,
+       "s1": 2260.0,
+       "z0": 0.0,
+       "z1": 2500.0,
+       "width_exact": true,
+       "height_exact": true,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": true
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      3250.0,
+      -8260.0
+     ],
+     "b": [
+      10400.0,
+      -8260.0
+     ],
+     "len": 7150.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "P1"
+     ],
+     "openings": [
+      {
+       "id": "D1",
+       "s0": 6220.0,
+       "s1": 7150.0,
+       "z0": 0.0,
+       "z1": 2270.0,
+       "width_exact": true,
+       "height_exact": true,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      10400.0,
+      -8260.0
+     ],
+     "b": [
+      10400.0,
+      -2540.0
+     ],
+     "len": 5720.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "P1"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      10400.0,
+      -2540.0
+     ],
+     "b": [
+      8200.0,
+      -2540.0
+     ],
+     "len": 2200.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "E3b",
+      "E4"
+     ],
+     "openings": [
+      {
+       "id": "D7",
+       "s0": 684.0,
+       "s1": 1588.0,
+       "z0": 0.0,
+       "z1": 2100.0,
+       "width_exact": true,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      8200.0,
+      -2540.0
+     ],
+     "b": [
+      8200.0,
+      -4500.0
+     ],
+     "len": 1960.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I4",
+      "I6b"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      8200.0,
+      -4500.0
+     ],
+     "b": [
+      3250.0,
+      -4500.0
+     ],
+     "len": 4950.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": true,
+     "walls": [
+      "I2",
+      "I4",
+      "I6",
+      "I6b"
+     ],
+     "openings": [
+      {
+       "id": "D6",
+       "s0": 1900.0,
+       "s1": 2760.0,
+       "z0": 0.0,
+       "z1": 2160.0,
+       "width_exact": false,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    }
+   ]
+  },
+  {
+   "id": "VER_SW",
+   "name": "Большой балкон",
+   "edges": [
+    {
+     "a": [
+      200.0,
+      -8300.0
+     ],
+     "b": [
+      3000.0,
+      -8300.0
+     ],
+     "len": 2800.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "R2",
+      "B1"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      3000.0,
+      -8300.0
+     ],
+     "b": [
+      3000.0,
+      -4500.0
+     ],
+     "len": 3800.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "E5",
+      "P1"
+     ],
+     "openings": [
+      {
+       "id": "D8",
+       "s0": 1540.0,
+       "s1": 3680.0,
+       "z0": 0.0,
+       "z1": 2500.0,
+       "width_exact": true,
+       "height_exact": true,
+       "sill_exact": true,
+       "before_exact": false,
+       "after_exact": false
+      }
+     ],
+     "exact": false
+    },
+    {
+     "a": [
+      3000.0,
+      -4500.0
+     ],
+     "b": [
+      200.0,
+      -4500.0
+     ],
+     "len": 2800.0,
+     "z0": 0.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "E1"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      200.0,
+      -4500.0
+     ],
+     "b": [
+      200.0,
+      -8300.0
+     ],
+     "len": 3800.0,
+     "z0": 0.0,
+     "z1": 1000.0,
+     "height_exact": false,
+     "walls": [
+      "R1"
+     ],
+     "openings": [],
+     "exact": false
+    }
+   ]
+  },
+  {
+   "id": "VER_NE",
+   "name": "Малый технический балкон",
+   "edges": [
+    {
+     "a": [
+      10036.0,
+      -2190.0
+     ],
+     "b": [
+      10036.0,
+      -1965.0
+     ],
+     "len": 225.0,
+     "z0": -15.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "S1"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      10036.0,
+      -1965.0
+     ],
+     "b": [
+      10276.0,
+      -1965.0
+     ],
+     "len": 240.0,
+     "z0": -15.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "S1"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      10276.0,
+      -1965.0
+     ],
+     "b": [
+      10276.0,
+      -1510.0
+     ],
+     "len": 455.0,
+     "z0": -15.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "S2"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      10276.0,
+      -1510.0
+     ],
+     "b": [
+      10300.0,
+      -1510.0
+     ],
+     "len": 24.0,
+     "z0": -15.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "S2"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      10300.0,
+      -1510.0
+     ],
+     "b": [
+      10300.0,
+      -660.0
+     ],
+     "len": 850.0,
+     "z0": -15.0,
+     "z1": 1000.0,
+     "height_exact": false,
+     "walls": [
+      "R3"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      10300.0,
+      -660.0
+     ],
+     "b": [
+      8450.0,
+      -660.0
+     ],
+     "len": 1850.0,
+     "z0": -15.0,
+     "z1": 1000.0,
+     "height_exact": false,
+     "walls": [
+      "R3"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      8450.0,
+      -660.0
+     ],
+     "b": [
+      8450.0,
+      -2190.0
+     ],
+     "len": 1530.0,
+     "z0": -15.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "E3b"
+     ],
+     "openings": [],
+     "exact": false
+    },
+    {
+     "a": [
+      8450.0,
+      -2190.0
+     ],
+     "b": [
+      10036.0,
+      -2190.0
+     ],
+     "len": 1586.0,
+     "z0": -15.0,
+     "z1": 2850.0,
+     "height_exact": false,
+     "walls": [
+      "E4"
+     ],
+     "openings": [
+      {
+       "id": "D7",
+       "s0": 362.0,
+       "s1": 1266.0,
+       "z0": 0.0,
+       "z1": 2100.0,
+       "width_exact": true,
+       "height_exact": false,
+       "sill_exact": true,
+       "before_exact": true,
+       "after_exact": true
+      }
+     ],
+     "exact": false
+    }
+   ]
+  }
+ ],
+ "items": {
+  "WR1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "front": "north"
+  },
+  "WR2": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "front": "north"
+  },
+  "KB1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "front": "east"
+  },
+  "CT1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "east"
+  },
+  "KB2": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "front": "west"
+  },
+  "CT2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "west"
+  },
+  "SINK1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "front": "west"
+  },
+  "BS1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "east",
+   "passive": true
+  },
+  "BS2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "west",
+   "passive": true
+  },
+  "BS3": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "south",
+   "passive": true
+  },
+  "BS4": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "south",
+   "passive": true
+  },
+  "KU1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "front": "east"
+  },
+  "KU2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true,
+   "front": "west"
+  },
+  "RF": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true,
+   "front": "west"
+  },
+  "WC1_VANITY": {
+   "width_exact": true,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "north"
+  },
+  "WC1_BASIN": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "north"
+  },
+  "WC1_BOWL": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "front": "north"
+  },
+  "WC2_VANITY": {
+   "width_exact": true,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "west"
+  },
+  "WC2_BASIN": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": true,
+   "front": "west"
+  },
+  "WC2_BOWL": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "front": "west"
+  },
+  "BED1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false
+  },
+  "DAYBED1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false
+  },
+  "SOFA1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "SLATS1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "CAB1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "SHOE1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "TABLE1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "CHAIRS1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true,
+   "separate": true
+  },
+  "CURTAIN1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false,
+   "passive": true
+  },
+  "CURTAIN2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false,
+   "passive": true
+  },
+  "CAB2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "CAB6": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "CAB7": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "CAB3": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "CAB4": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "CAB5": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "GLASS1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "WC2_TOILET": {
+   "width_exact": true,
+   "depth_exact": false,
+   "height_exact": true,
+   "floor_exact": true,
+   "separate": true
+  },
+  "WC2_MIRROR": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false
+  },
+  "WC1_WALL_MIRROR": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "WC1_LOW": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true
+  },
+  "WC1_BIN": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "WC1_TOILET": {
+   "width_exact": true,
+   "depth_exact": false,
+   "height_exact": true,
+   "floor_exact": true,
+   "separate": true
+  },
+  "SHOWER1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "NAMMARO_SEAT": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false,
+   "separate": true
+  },
+  "NAMMARO_BACK": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false,
+   "separate": true
+  },
+  "NAMMARO63_SEAT": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true,
+   "separate": true
+  },
+  "NAMMARO63_CUSHION": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true,
+   "separate": true
+  },
+  "NAMMARO63_BACK": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true,
+   "separate": true
+  },
+  "MEZZ1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "MEZZ2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "FRIDGE": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "HOB1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true
+  },
+  "OVEN1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false
+  },
+  "AC1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "AC2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false
+  },
+  "TV1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false
+  },
+  "TV1_SCREEN": {
+   "same_as": "TV1"
+  },
+  "TV_SOCKETS": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": true,
+   "floor_exact": true,
+   "separate": true
+  },
+  "WASHER": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true,
+   "body": [
+    "Корпус"
+   ]
+  },
+  "DW1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true
+  },
+  "MW1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true,
+   "body": [
+    "Корпус",
+    "Дверца"
+   ]
+  },
+  "MWS1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "TOASTER1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": false,
+   "body": [
+    "Корпус"
+   ]
+  },
+  "KETTLE1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false
+  },
+  "COFFEE1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true,
+   "body": [
+    "Корпус",
+    "Верх_блок"
+   ]
+  },
+  "WAFFLE1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": false,
+   "floor_exact": false
+  },
+  "AIRFRYER1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true,
+   "with_handle": true
+  },
+  "MULTICOOKER1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "SINK1_FIT": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "separate": true,
+   "passive": true
+  },
+  "WC1_BASIN_FIT": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "separate": true,
+   "passive": true
+  },
+  "WC2_BASIN_FIT": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "separate": true,
+   "passive": true
+  },
+  "DRYER1": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "WASHER2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "WASHER3": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "DRYER2": {
+   "width_exact": true,
+   "depth_exact": true,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "LED1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true,
+   "separate": true,
+   "passive": true
+  },
+  "LED2": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true,
+   "separate": true,
+   "passive": true
+  },
+  "LAMP_BR1": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true
+  },
+  "LAMP_BR2": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true
+  },
+  "LAMP_LDK": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true,
+   "separate": true
+  },
+  "INTERCOM1": {
+   "width_exact": true,
+   "depth_exact": false,
+   "height_exact": true,
+   "floor_exact": true
+  },
+  "LAMP_HALL": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": true
+  },
+  "HALL_PANEL": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false
+  },
+  "HALL_COMMS": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false
+  },
+  "HALL_ALARM": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false
+  },
+  "HALL_PLATES": {
+   "width_exact": false,
+   "depth_exact": false,
+   "height_exact": false,
+   "floor_exact": false,
+   "separate": true
+  }
+ },
+ "measured_spans": [
+  [
+   "I5",
+   "I6"
+  ],
+  [
+   "D8",
+   "P1"
+  ],
+  [
+   "D7",
+   "E3b"
+  ],
+  [
+   "D7",
+   "S1"
+  ]
+ ]
+}

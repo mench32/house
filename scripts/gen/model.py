@@ -64,6 +64,7 @@ class Model:
     appliances: list = field(default_factory=list)
     layer_files: dict = field(default_factory=dict)
     skirting: dict = None            # 30_builtin.yaml → skirting: {height, thickness, exclude_rooms}
+    measured_spans: list = field(default_factory=list)   # 10_shell.yaml: пары id, расстояние между которыми измерено
 
 
 def _load(name, model_dir=None):
@@ -515,13 +516,22 @@ def load_model(model_dir: pathlib.Path = None) -> Model:
             errors.append(f"блок {bid}: высоты z0 {z0} … z1 {z1} — нужно 0 ≤ z0 < z1 ≤ потолок {ceil}"); continue
         blocks.append({**b, "z0": z0, "z1": z1, "assumed": b.get("assumed", [])})
 
+    items = {x.get("id") for x in [*(bi.get("builtin") or []), *(fu.get("furniture") or []), *(ap.get("appliances") or [])]}
+    spans = shell.get("measured_spans") or []
+    for p in spans:
+        if not (isinstance(p, list) and len(p) == 2 and all(q in walls or q in openings or q in items for q in p)):
+            errors.append(f"measured_spans: {p} — нужна пара id стен, проёмов или предметов")
+    sz = proj.get("sizes") or {}
+    for q in [*(sz.get("separate") or []), *(sz.get("passive") or []), *(sz.get("same_as") or {}), *(sz.get("same_as") or {}).values(), *(sz.get("guess") or {}), *(sz.get("body") or {}), *(sz.get("with_handle") or [])]:
+        if q not in items: errors.append(f"00_project.yaml, sizes: нет предмета {q}")
+
     if errors:
         raise ModelError("Ошибки в данных модели:\n  - " + "\n  - ".join(errors))
 
     return Model(proj, walls, openings, rooms, blocks, fin,
                  bi.get("builtin", []), fu.get("furniture", []), ap.get("appliances", []) or [],
                  {"project": p0, "shell": p1, "openings": p2, "builtin": p3, "furniture": p4, "finish": p5, "appliances": p6},
-                 bi.get("skirting"))
+                 bi.get("skirting"), spans)
 
 
 def slat_rects(x: float, y: float, cover: float, size: float) -> list:

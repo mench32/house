@@ -43,3 +43,19 @@ opening_defaults:
   door_entrance: {height: 2100, sill: 0}
   door_sliding:  {height: 2100, sill: 0}
   window:        {height: 1500, sill: 900}
+
+# РАЗМЕРЫ В ПРОСМОТРЩИКЕ (галочка «Размеры»): как считать предметы
+#   separate — под одним id несколько отдельных вещей (стулья, розетки): размеры у каждой свои
+#   passive  — не преграда: до них расстояния от соседних предметов не меряются (смесители, подсветка, фартук)
+#   guess    — какие измерения показывать с «≈», хотя размер предмета в целом точный
+#   body     — габарит только по этим деталям: остальное (ручки регуляторов, люк) нарисовано условно и выступает
+#   with_handle — ручка входит в размер (у остальных ручки не считаются)
+#   same_as  — деталь другого предмета: навёл на экран — размеры телевизора
+sizes:
+  separate: [CHAIRS1, TV_SOCKETS, HALL_PLATES, NAMMARO63_SEAT, NAMMARO63_CUSHION, NAMMARO63_BACK, NAMMARO_SEAT, NAMMARO_BACK,
+             LAMP_LDK, LED1, LED2, SINK1_FIT, WC1_BASIN_FIT, WC2_BASIN_FIT, WC1_TOILET, WC2_TOILET]
+  passive: [LED1, LED2, SINK1_FIT, WC1_BASIN_FIT, WC2_BASIN_FIT, BS1, BS2, BS3, BS4, CURTAIN1, CURTAIN2]
+  same_as: {TV1_SCREEN: TV1}
+  body: {COFFEE1: [Корпус, Верх_блок], TOASTER1: [Корпус], MW1: [Корпус, Дверца], WASHER: [Корпус]}
+  with_handle: [AIRFRYER1]
+  guess: {WAFFLE1: [height]}      # размер предмета известен, а это измерение — допущение (width, depth, height, floor)

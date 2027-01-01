@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Квартира 205 — 3D</title>
-<link rel="stylesheet" href="viewer.css?v=20270101022808">
+<link rel="stylesheet" href="viewer.css?v=20270101225918">
 <script type="importmap">
 { "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
@@ -28,6 +28,9 @@
   <label id="sun-row" style="margin-top:8px; display:none">Время <input type="range" id="sun-time" style="flex:1"> <span id="sun-v"></span></label>
   <label style="margin-top:8px">Яркость <input type="range" id="exposure" min="0.4" max="1.6" step="0.05" value="1" style="flex:1"></label>
   <label title="Небо, солнце и земля вокруг дома. На виде «Сверху» не показывается"><input type="checkbox" id="landscape" checked> Пейзаж снаружи</label>
+  <h2>Размеры</h2>
+  <label title="Наведи на стену, дверь, окно, мебель или технику. «≈» — с плана или условно, ещё не измерено"><input type="checkbox" id="sizes"> Показывать, на что смотрю</label>
+  <div class="opt-note" id="sizes-note">«Ходить» — прицелом, «Обзор» и «Сверху» — мышью. R — закрепить и снять</div>
   <h2>Слои</h2>
   <div id="layers"></div>
   <h2 id="options-h">Варианты</h2>
@@ -41,9 +44,10 @@
 </div>
 <button id="toggle">☰</button>
 <div id="cross"></div>
+<button id="sizes-pin">Закрепить размеры</button>
 <div id="joy"><div class="knob"></div></div>
 <div id="credit" style="display:none">Рельеф: SRTM / AWS Terrain Tiles (Mapzen)</div>
 <div id="hint">Загрузка модели…</div>
-<script type="module" src="viewer.js?v=20270101022808"></script>
+<script type="module" src="viewer.js?v=20270101225918"></script>
 </body>
 </html>

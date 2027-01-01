@@ -44,9 +44,10 @@ renderer.shadowMap.autoUpdate = false;                   // квартира н�
 document.body.appendChild(renderer.domElement);
 
 // ── рисуем только когда что-то изменилось (меньше нагрев): камера сдвинулась или вызван invalidate / sceneChanged ──
+let itemsStale = true;                                     // предметы сдвинулись или сменился вариант: габариты для «Размеров» посчитать заново
 let needsRender = true, hoverDirty = true;                // hoverDirty — сдвинулись камера / мышь или поменялась сцена: проверить дверь под курсором
 function invalidate() { needsRender = true; }                                    // картинка изменилась, тени — нет (яркость, размер окна)
-function sceneChanged() { syncStripLights(); renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
+function sceneChanged() { itemsStale = true; syncStripLights(); renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ecf1);
@@ -949,12 +950,12 @@ function buildUI() {
 function setCheckbox(name, on) { const el = document.getElementById('g-' + name); if (el) el.checked = on; setVisible(name, on); }
 
 function setMode(m) {
-  mode = m;
+  mode = m; resetSizes();
   for (const id of ['orbit', 'top', 'walk']) document.getElementById('m-' + id).classList.toggle('on', id === m);
   const ceil = m === 'walk';
   setCheckbox('Потолок', ceil);
   indoor.visible = m === 'walk' && lightMode === 'lamps'; updateHemi(); sceneChanged();
-  cross.style.display = 'none';
+  paintCross();
   updateLandscape();
   frame();
   document.body.classList.toggle('touch-walk', TOUCH && m === 'walk');
@@ -1052,8 +1053,8 @@ landEl.addEventListener('change', () => {
   try { localStorage.setItem(KEY + '.landscape', landscapeOn ? '1' : '0'); } catch (e) {}
 });
 renderer.domElement.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && !walk.isLocked) walk.lock(); });
-walk.addEventListener('lock', () => { cross.style.display = 'block'; });
-walk.addEventListener('unlock', () => { cross.style.display = 'none'; cross.classList.remove('act'); });
+walk.addEventListener('lock', paintCross);
+walk.addEventListener('unlock', () => { paintCross(); cross.classList.remove('act'); });
 // мышь захвачена (режим «Ходить»): клик — дверь под прицелом (центр экрана)
 document.addEventListener('mousedown', (e) => { if (walk.isLocked && e.button === 0) toggleDoorAt(0, 0); });
 // остальное (обзор, сверху, телефон): короткое касание / клик без сдвига — дверь под пальцем / курсором
@@ -1165,6 +1166,410 @@ function stepWalk(dt) {
   }
 }
 
+// ── размеры по прицелу (галочка «Размеры») ───────────────────────────────────
+// «Ходить» — что под прицелом; «Обзор» и «Сверху» — что под мышью; на телефоне — что в середине экрана.
+// dims.json (scripts/gen/export_dims.py): комнаты → грани стен с проёмами, мм. Навёл прицел на стену — длина, высота и
+// цепочка по проёмам; на дверь или окно — их ширина, высота и расстояния до краёв стены. «≈» серым — не измерено.
+// На мебель, технику, розетку — габариты и расстояния до стен и ближайших предметов (габариты — по видимым деталям модели).
+// Рисуется плоским слоем поверх 3D: мебель не закрывает, числа всегда лицом к смотрящему и одного размера.
+const sizesEl = document.getElementById('sizes');          // нет галочки на странице (кладовка) — нет и размеров
+const sizes = { on: false, data: null, target: null, pinned: false, dirty: false, pickT: 0, seenT: 0, lines: null, side: null };
+const sizesCanvas = document.createElement('canvas'), sctx = sizesCanvas.getContext('2d');
+sizesCanvas.id = 'sizes-layer'; document.body.prepend(sizesCanvas);
+const DIM_EXACT = '#1f5fd0', DIM_APPROX = '#6a737d';
+const planV = (x, y, z) => new THREE.Vector3(x * MM, z * MM, -y * MM);                 // план (мм) → сцена (м)
+function edgePt(e, s, z, t = 0) {                          // грань: вдоль s, высота z, от стены в комнату t
+  const dx = (e.b[0] - e.a[0]) / e.len, dy = (e.b[1] - e.a[1]) / e.len;
+  return planV(e.a[0] + dx * s - dy * t, e.a[1] + dy * s + dx * t, z);
+}
+function edgeST(e, x, y) {                                 // точка плана → [вдоль грани, внутрь комнаты]
+  const dx = (e.b[0] - e.a[0]) / e.len, dy = (e.b[1] - e.a[1]) / e.len, px = x - e.a[0], py = y - e.a[1];
+  return [px * dx + py * dy, py * dx - px * dy];
+}
+function inRoom(r, x, y) {
+  let c = false;
+  for (const { a, b } of r.edges) if ((a[1] > y) !== (b[1] > y) && x < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c;
+  return c;
+}
+// ── предметы: коробки по видимым деталям. Дверцы берутся закрытыми, ручки и петли не считаются ──
+const isItem = (u) => u.kind === 'furniture' || (u.kind || '').startsWith('builtin');
+const itemInfo = (id) => sizes.data.items[id] || {};
+const itemId = (u) => itemInfo(u.id).same_as || u.id;
+// части одной вещи в наборе («Угол_Ножка_ПЛ» → «Угол»), дверцы и люки (они спереди)
+const PART = /_(Ножка|Царга|Опора|Низ|Ламель|Подушка|Стойка|Рейка|Сиденье|Спинка|Перекладина)(_|$)/, FACE = /^(Двер|Фасад|Люк)/;
+const touch = (a, b, g) => a.min.every((v, i) => v < b.max[i] + g && b.min[i] < a.max[i] + g);
+function joinBoxes(list, gap) {                            // касающиеся коробки → одна вещь
+  const out = [];
+  for (let b of list) {
+    b = { min: [...b.min], max: [...b.max] };
+    for (let i = out.length - 1; i >= 0; i--) if (touch(out[i], b, gap)) {
+      const o = out.splice(i, 1)[0];
+      b = { min: b.min.map((v, k) => Math.min(v, o.min[k])), max: b.max.map((v, k) => Math.max(v, o.max[k])) };
+      i = out.length;                                      // коробка выросла — проверить остальных ещё раз
+    }
+    out.push(b);
+  }
+  return out;
+}
+function allItems() {                                      // [{id, key, room, face, parts, min, max}] — план, мм
+  if (!itemsStale && sizes.items) return sizes.items;
+  const parts = new Map(), box = new THREE.Box3();
+  modelRoot.traverse((m) => {
+    if (!m.isMesh) return;
+    const u = dataOf(m);
+    if (!isItem(u) || u.kind === 'builtin_handle' || itemInfo(u.id).same_as) return;
+    const name = u.part || '', info = itemInfo(u.id);
+    if (info.body ? !info.body.includes(name) : /ручк|петл/i.test(name) && !info.with_handle) return;
+    if (u.state_key ? u.state !== 'closed' || !variantOk({ userData: { ...u, state_key: null } }) : !variantOk(m)) return;
+    if (groupOn.get(u.group || 'Прочее') === false) return;
+    box.setFromObject(m, !!u.tilt);
+    if (!parts.has(u.id)) parts.set(u.id, []);
+    parts.get(u.id).push({ name, face: !!u.state_key || u.kind === 'builtin_front' || FACE.test(name), min: [box.min.x / MM, -box.max.z / MM, box.min.y / MM], max: [box.max.x / MM, -box.min.z / MM, box.max.y / MM] });
+  });
+  sizes.items = [];
+  for (const [id, list] of parts) {
+    const sets = new Map();                                // набор отдельных вещей: по имени детали, иначе — что касается друг друга
+    for (const p of list) {
+      const k = itemInfo(id).separate && PART.test(p.name) ? p.name.slice(0, p.name.search(PART)) : '';
+      if (!sets.has(k)) sets.set(k, []);
+      sets.get(k).push(p);
+    }
+    for (const [k, ps] of sets) for (const b of joinBoxes(ps, itemInfo(id).separate && !k ? 2 : 1e6)) {
+      const c = b.min.map((v, i) => (v + b.max[i]) / 2), own = list.filter((p) => touch(p, b, 0)), fs = own.filter((p) => p.face);
+      let face = null;                                     // лицо — где дверцы: сдвиг их середины от середины предмета
+      if (fs.length) {
+        const d = [0, 1].map((i) => (fs.reduce((a, p) => a + p.min[i] + p.max[i], 0) / fs.length / 2 - c[i]) / (b.max[i] - b.min[i]));
+        const i = Math.abs(d[0]) > Math.abs(d[1]) ? 0 : 1;
+        if (Math.abs(d[i]) > 0.3) face = i ? [0, Math.sign(d[i])] : [Math.sign(d[i]), 0];
+      }
+      sizes.items.push({ id, key: id + '@' + c.map((v) => Math.round(v / 20)).join(), room: sizes.data.rooms.find((r) => inRoom(r, c[0], c[1])), face, parts: own, ...b });
+    }
+  }
+  itemsStale = false;
+  return sizes.items;
+}
+function inFrame(e, b) {                                   // коробка плана → вдоль грани s, от стены t, высота z
+  const p = edgeST(e, b.min[0], b.min[1]), q = edgeST(e, b.max[0], b.max[1]);
+  return { s0: Math.min(p[0], q[0]), s1: Math.max(p[0], q[0]), t0: Math.min(p[1], q[1]), t1: Math.max(p[1], q[1]), z0: b.min[2], z1: b.max[2] };
+}
+const FRONT = { north: [0, 1], south: [0, -1], east: [1, 0], west: [-1, 0] };
+function backEdge(it) {                                    // стена за спиной предмета: лицо известно — противоположная, иначе ближайшая
+  const f = FRONT[itemInfo(it.id).front] || it.face;
+  let best = null, bestD = Infinity;
+  for (const e of it.room.edges) {
+    const nx = -(e.b[1] - e.a[1]) / e.len, ny = (e.b[0] - e.a[0]) / e.len, b = inFrame(e, it);
+    if (b.s1 < 5 || b.s0 > e.len - 5 || b.t1 < 0) continue;
+    if (f && nx * f[0] + ny * f[1] < 0.9) continue;
+    const d = Math.max(0, Math.floor(b.t0 / 60)) * 1e4 - (b.s1 - b.s0);   // одинаково близко (угол) — стена, вдоль которой предмет длиннее
+    if (d < bestD) { bestD = d; best = e; }
+  }
+  return best;
+}
+const spanKnown = (a, ids) => sizes.data.measured_spans.some((p) => p.includes(a) && ids.some((i) => i !== a && p.includes(i)));
+const over = (a0, a1, b0, b1) => Math.min(a1, b1) - Math.max(a0, b0) > 5;
+// ближайшее к коробке b в сторону dir (+1 / −1) по оси ax ('s' вдоль стены, 't' от стены): {wall, item} — {d, exact, z}
+function nearest(room, e, b, id, key, ax, dir) {
+  const hang = ax === 's' && b.t0 < 60, t1 = hang ? Math.max(b.t1, 300) : b.t1, tin = Math.min(5, (b.t1 - b.t0) / 4);   // у стены — соседи на 300 от неё
+  const gap = (c0, c1) => dir > 0 ? c0 - b[ax + '1'] : b[ax + '0'] - c1;
+  let wall = null, item = null;
+  for (const w of room.edges) {
+    const [s0, tA] = edgeST(e, ...w.a), [s1, tB] = edgeST(e, ...w.b);
+    const on = ax === 's' ? Math.abs(s1 - s0) < 1 && Math.min(tA, tB) < b.t1 - tin && Math.max(tA, tB) > b.t0 + tin
+                          : Math.abs(tB - tA) < 1 && Math.min(s0, s1) < b.s1 - 5 && Math.max(s0, s1) > b.s0 + 5;
+    const d = gap(ax === 's' ? s0 : tA, ax === 's' ? s0 : tA);
+    if (on && d > -30 && (!wall || d < wall.d)) wall = { d: Math.max(0, d), exact: spanKnown(id, w.walls) };
+  }
+  const alone = b.t1 - b.t0 < 150 && hang;                // розетки в ряд: расстояние — от ряда до чужого предмета, не 5 мм до соседней
+  for (const o of allItems()) for (const p of o.key === key || o.room !== room || itemInfo(o.id).passive || (alone && o.id === id) ? [] : o.parts) {
+    const c = inFrame(e, p), d = gap(c[ax + '0'], c[ax + '1']);
+    if (d < -5 || !over(b.z0, b.z1, c.z0, c.z1) || (ax === 's' ? !over(hang ? 0 : b.t0, t1, c.t0, c.t1) : !over(b.s0, b.s1, c.s0, c.s1))) continue;
+    if (!item || d < item.d) item = { d: Math.max(0, d), exact: spanKnown(id, [o.id]), z: (Math.max(b.z0, c.z0) + Math.min(b.z1, c.z1)) / 2 };
+  }
+  if (hang) for (const q of e.openings) {                  // на этой же стене — до края двери или окна
+    const d = gap(q.s0, q.s1);
+    if (d < -5 || !over(b.z0, b.z1, q.z0, q.z1) || q.id === id) continue;
+    if (!item || d < item.d) item = { d: Math.max(0, d), exact: spanKnown(id, [q.id]), z: (Math.max(b.z0, q.z0) + Math.min(b.z1, q.z1)) / 2 };
+  }
+  if (item && wall && item.d > wall.d) item = null;        // сосед за стеной
+  return { wall, item };
+}
+// что под прицелом или мышью: {e: грань, o: проём | null, key: предмет | null}. В «Ходить» — только комната, где стоит
+// смотрящий (в дверях — любая); в «Обзоре» и «Сверху» — любая, пол у стены тоже считается стеной (сверху она тонкая)
+function sizesAt(nx, ny) {
+  const here = mode === 'walk' && sizes.data.rooms.find((r) => inRoom(r, camera.position.x / MM, -camera.position.z / MM));
+  const edges = (here ? [here] : sizes.data.rooms).flatMap((r) => r.edges);
+  pickRay.setFromCamera(new THREE.Vector2(nx, ny), camera);
+  for (const hit of pickRay.intersectObject(modelRoot, true)) {
+    if (!hit.object.isMesh || !shown(hit.object)) continue;
+    const u = dataOf(hit.object);
+    const X = hit.point.x / MM, Y = -hit.point.z / MM;
+    const own = edges.filter((e) => e.openings.some((q) => q.id === u.id));   // дверь видна из двух комнат — берём сторону смотрящего
+    if (own.length) {
+      const away = (e) => (edgeST(e, camera.position.x / MM, -camera.position.z / MM)[1] > 0 ? 0 : 1e4) + Math.abs(edgeST(e, X, Y)[1]);
+      const e = own.sort((a, b) => away(a) - away(b))[0];
+      return { e, o: e.openings.find((q) => q.id === u.id) };
+    }
+    if (isItem(u) && u.kind !== 'builtin_skirting') {
+      const id = itemId(u), p = [hit.point.x / MM, -hit.point.z / MM, hit.point.y / MM];
+      const far = (i) => Math.hypot(...p.map((v, k) => Math.max(0, i.min[k] - v, v - i.max[k])));
+      const it = allItems().filter((i) => i.id === id).sort((a, b) => far(a) - far(b))[0];   // ручка, открытая дверца — их предмет
+      if (!it || !it.room || (here && it.room !== here)) return null;
+      const e = backEdge(it);
+      return e && { e, o: null, key: it.key };
+    }
+    const wall = u.kind === 'wall' || u.kind === 'railing_glass';
+    const floor = u.kind === 'floor' && mode !== 'walk';
+    if (!wall && !floor && u.kind !== 'skirting') return null;
+    let best = null, bestD = floor ? 700 : wall ? 400 : 40;              // стена: попали и в откос проёма (глубина до 350); плинтус — у самой стены
+    for (const e of edges) {
+      if (wall && !e.walls.includes(u.id)) continue;
+      const [s, t] = edgeST(e, X, Y);
+      if (floor && t < -5) continue;
+      const d = Math.hypot(Math.max(0, -s, s - e.len), t);
+      if (d < bestD) { bestD = d; best = { e, o: t < -5 ? e.openings.find((q) => s > q.s0 - 5 && s < q.s1 + 5) || null : null }; }
+    }
+    return best;
+  }
+  return null;
+}
+// куда на плоскости грани смотрит точка экрана: [вдоль, высота] в мм или null
+function onEdgePlane(e, nx, ny, t = 0) {
+  const d = new THREE.Vector3(nx, ny, 0.5).unproject(camera).sub(camera.position), c = camera.position;
+  const [, t0] = edgeST(e, c.x / MM, -c.z / MM), [, t1] = edgeST(e, (c.x + d.x) / MM, -(c.z + d.z) / MM);
+  const k = (t0 - t) / (t0 - t1);
+  if (!(k > 0) || !isFinite(k)) return null;
+  return [edgeST(e, (c.x + d.x * k) / MM, -(c.z + d.z * k) / MM)[0], (c.y + d.y * k) / MM];
+}
+function toScreen(v) { const p = v.clone().applyMatrix4(camera.projectionMatrix); return [(p.x + 1) / 2 * innerWidth, (1 - p.y) / 2 * innerHeight]; }
+function screenSeg(A, B) {                                 // отрезок сцены → экран; часть за спиной отрезается
+  const a = A.clone().applyMatrix4(camera.matrixWorldInverse), b = B.clone().applyMatrix4(camera.matrixWorldInverse), n = -0.06;
+  if (a.z > n && b.z > n) return null;
+  const cutA = a.z > n, cutB = b.z > n;
+  if (cutA) a.lerp(b, (n - a.z) / (b.z - a.z)); else if (cutB) b.lerp(a, (n - b.z) / (a.z - b.z));
+  return { p: toScreen(a), q: toScreen(b), cutA, cutB };
+}
+function clipToView([x0, y0], [x1, y1], box) {             // видимая часть отрезка — там место числу
+  let t0 = 0, t1 = 1; const dx = x1 - x0, dy = y1 - y0;
+  for (const [p, q] of [[-dx, x0 - box[0]], [dx, box[2] - x0], [-dy, y0 - box[1]], [dy, box[3] - y0]]) {
+    if (p === 0) { if (q < 0) return null; continue; }
+    const r = q / p; if (p < 0) t0 = Math.max(t0, r); else t1 = Math.min(t1, r);
+  }
+  return t0 < t1 ? [[x0 + dx * t0, y0 + dy * t0], [x0 + dx * t1, y0 + dy * t1]] : null;
+}
+function strokeHalo(path, color, w) {
+  sctx.strokeStyle = 'rgba(255,255,255,.85)'; sctx.lineWidth = w + 3; sctx.stroke(path);
+  sctx.strokeStyle = color; sctx.lineWidth = w; sctx.stroke(path);
+}
+// размерная линия A—B: засечки, стрелки, число посередине видимой части. labels — занятые места (числа не налезают друг на
+// друга); сами числа рисуются в конце, поверх всех линий
+function dimLine(A, B, mm, exact, labels, view) {
+  if (mm < 1) return;
+  const s = screenSeg(A, B); if (!s) return;
+  const [p, q] = [s.p, s.q], L = Math.hypot(q[0] - p[0], q[1] - p[1]); if (L < 2) return;
+  const ux = (q[0] - p[0]) / L, uy = (q[1] - p[1]) / L, color = exact ? DIM_EXACT : DIM_APPROX;
+  const text = (exact ? '' : '≈ ') + Math.round(mm), tw = sctx.measureText(text).width + 12, th = 20;
+  const need = Math.abs(ux) * tw + Math.abs(uy) * th, tight = L < need + 20;   // число и стрелки не помещаются
+  const path = new Path2D(); path.moveTo(...p); path.lineTo(...q);
+  for (const [pt, cut, k] of [[p, s.cutA, 1], [q, s.cutB, -1]]) {
+    if (cut) continue;
+    path.moveTo(pt[0] - uy * 7, pt[1] + ux * 7); path.lineTo(pt[0] + uy * 7, pt[1] - ux * 7);          // засечка
+    const d = L < 24 ? -k : k;                                                     // очень узко — стрелки снаружи
+    for (const w of [1, -1]) { path.moveTo(...pt); path.lineTo(pt[0] + d * ux * 9 - w * uy * 4, pt[1] + d * uy * 9 + w * ux * 4); }
+    if (d !== k) { path.moveTo(...pt); path.lineTo(pt[0] + d * ux * 16, pt[1] + d * uy * 16); }
+  }
+  strokeHalo(path, color, 1.6);
+  const vis = clipToView(p, q, view); if (!vis) return;
+  const cx = (vis[0][0] + vis[1][0]) / 2, cy = (vis[0][1] + vis[1][1]) / 2;
+  const nx = Math.abs(ux) > Math.abs(uy) ? 0 : 1, ny = 1 - nx, step = nx ? tw / 2 + 12 : 21;   // сдвиг числа в сторону от линии
+  for (const k of tight ? [1, -1, 2, -2, 3] : [0, 1, -1, 2, -2, 3]) {
+    const x = cx + nx * k * step, y = cy + ny * k * step, r = [x - tw / 2, y - th / 2, x + tw / 2, y + th / 2];
+    if (labels.some((b) => r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1])) continue;
+    r.draw = () => {
+      sctx.fillStyle = 'rgba(255,255,255,.94)'; sctx.beginPath(); sctx.roundRect(r[0], r[1], tw, th, 5); sctx.fill();
+      sctx.strokeStyle = color; sctx.lineWidth = 1; sctx.stroke();
+      sctx.fillStyle = exact ? '#1f2328' : DIM_APPROX; sctx.fillText(text, x, y + 0.5);
+    };
+    labels.push(r);
+    return;
+  }
+}
+// место вертикальной линии: из кандидатов — видимый, ближе к краю экрана; выбранный держится, пока виден
+function pickSide(e, cand, z) {
+  const ndcX = (s) => { const v = edgePt(e, s, z).applyMatrix4(camera.matrixWorldInverse); return v.z > -0.06 ? 9 : v.applyMatrix4(camera.projectionMatrix).x; };
+  const ok = cand.filter((s) => Math.abs(ndcX(s)) < 0.85);
+  if (ok.includes(sizes.side)) return sizes.side;
+  return sizes.side = ok.sort((a, b) => Math.abs(ndcX(b)) - Math.abs(ndcX(a)))[0] ?? null;
+}
+// габариты предмета и расстояния вокруг него
+function drawItem(it, e, labels, view) {
+  const b = inFrame(e, it), info = itemInfo(it.id), cs = edgeST(e, camera.position.x / MM, -camera.position.z / MM);
+  const line = (p, q, mm, exact) => dimLine(edgePt(e, p[0], p[2], p[1]), edgePt(e, q[0], q[2], q[1]), mm, exact, labels, view);
+  const w = b.s1 - b.s0, h = b.z1 - b.z0, d = b.t1 - b.t0, near = (q) => nearest(it.room, e, b, it.id, it.key, ...q);
+  const thin = d < 150 && b.t0 < 30;                       // розетка, выключатель, щит, телевизор: глубина и проход не нужны
+  const side = cs[0] < (b.s0 + b.s1) / 2 ? -1 : 1;         // с какого бока стоит смотрящий
+  const sNear = side < 0 ? b.s0 : b.s1, sFar = side < 0 ? b.s1 : b.s0, floor = e.z0;
+  // верх предмета выше кадра — линии ширины и глубины опускаются в поле зрения
+  const flat = mode === 'top', away = mode === 'walk' ? 0 : spread(e, (b.s0 + b.s1) / 2, b.z1);   // сверху высота не видна
+  const top = mode !== 'walk' ? b.z1 + 40 : Math.max(b.z0 + Math.min(40, h / 3), Math.min(b.z1 + 40, onEdgePlane(e, 0, 0.8, b.t1)?.[1] ?? 1e9));
+  line([b.s0, b.t1, top], [b.s1, b.t1, top], w, info.width_exact);
+  // высота — у дальнего бока; он за краем экрана (телефон) — у ближнего или посередине
+  const inView = (q) => { const g = screenSeg(edgePt(e, q, b.z0, b.t1), edgePt(e, q, b.z1, b.t1)); return g && clipToView(g.p, g.q, view); };
+  const sh = [sFar - side * 40, sNear + side * 40, (b.s0 + b.s1) / 2].find(inView) ?? sFar - side * 40;
+  if (!flat) line([sh, b.t1, b.z0], [sh, b.t1, b.z1], h, info.height_exact);
+  if (!flat && b.z0 - floor > 20) line([sh, b.t1, floor], [sh, b.t1, b.z0], b.z0 - floor, info.floor_exact);
+  const inside = allItems().some((o) => {                  // стоит в шкафу, врезан в столешницу — расстояния до стен ни к чему
+    if (o.id === it.id || itemInfo(o.id).passive) return false;
+    const c = inFrame(e, o); return c.s0 < b.s0 + 5 && c.s1 > b.s1 - 5 && c.t0 < b.t0 + 5 && c.t1 > b.t1 - 5 && c.z0 < b.z0 + 5 && c.z1 > (b.z0 + b.z1) / 2;
+  });
+  if (!thin) line([sNear, b.t0, top], [sNear, b.t1, top], d, info.depth_exact);
+  if (inside) return;
+  if (!thin) {
+    const back = near(['t', -1]), bd = back.item && back.item.d >= 1 ? back.item : back.wall;
+    if (bd) line([sNear, b.t0 - bd.d, top], [sNear, b.t0, top], bd.d, bd.exact);
+    const fr = near(['t', 1]), fd = fr.item || fr.wall, z = Math.max(floor + 40, fr.item ? fr.item.z : (b.z0 + b.z1) / 2), s = (b.s0 + b.s1) / 2;
+    if (fd) line([s, b.t1, z], [s, b.t1 + fd.d, z], fd.d, fd.exact);
+  }
+  for (const dir of [-1, 1]) {
+    const { wall, item } = near(['s', dir]), s = dir < 0 ? b.s0 : b.s1, step = Math.max(60, h * 0.15);
+    const has = item && item.d >= 1 && (!wall || wall.d - item.d >= 1), z = has ? item.z : (b.z0 + b.z1) / 2;
+    if (has) line([s, b.t1, z], [s + dir * item.d, b.t1, z], item.d, item.exact);
+    if (wall && !(thin && item)) { const zw = has ? z - step : z, tw = has ? b.t1 - away : b.t1; line([s, tw, zw], [s + dir * wall.d, tw, zw], wall.d, wall.exact); }
+  }
+}
+// «Обзор», «Сверху»: линии разводятся не по высоте, а от стены в комнату — на столько мм, чтобы между ними было ~26 пикселей
+function spread(e, s, z) {
+  const g = screenSeg(edgePt(e, s, z, 0), edgePt(e, s, z, 1000));
+  const px = g ? Math.hypot(g.q[0] - g.p[0], g.q[1] - g.p[1]) : 0;
+  return Math.max(120, Math.min(600, 26000 / Math.max(px, 1)));
+}
+function itemNow(t) {                                      // предмет цели сейчас; сдвинулся или сменил размер (стол раздвинули) — ближайший с тем же id
+  const [id, at] = t.key.split('@'), c = at.split(',').map(Number), all = allItems();
+  let it = all.find((i) => i.key === t.key);
+  if (it) return it;
+  const far = (i) => Math.hypot(...c.map((v, k) => (i.min[k] + i.max[k]) / 40 - v));
+  it = all.filter((i) => i.id === id && i.room).sort((a, b) => far(a) - far(b))[0];
+  const e = it && backEdge(it);
+  if (!e) return null;
+  t.key = it.key; t.e = e;
+  return it;
+}
+function drawSizes() {
+  const W = innerWidth, H = innerHeight, dpr = Math.min(devicePixelRatio, 2);
+  if (sizesCanvas.width !== Math.round(W * dpr) || sizesCanvas.height !== Math.round(H * dpr)) { sizesCanvas.width = Math.round(W * dpr); sizesCanvas.height = Math.round(H * dpr); }
+  sctx.setTransform(dpr, 0, 0, dpr, 0, 0); sctx.clearRect(0, 0, W, H);
+  const t = sizes.target; if (!sizes.on || !t) return;
+  sctx.font = '600 13px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif'; sctx.textAlign = 'center'; sctx.textBaseline = 'middle';
+  sctx.lineCap = 'round';
+  const { e, o } = t, labels = [], ui = document.getElementById('ui');
+  const view = [W > 640 && !ui.classList.contains('hidden') ? ui.getBoundingClientRect().right + 20 : 20, 20, W - 20, H - 20];
+  if (t.key) {
+    const it = itemNow(t);
+    if (it) drawItem(it, t.e, labels, view);
+    finishSizes(labels, W); return;
+  }
+  // линии — под потолком, над проёмами; потолка не видно (стоим близко, смотрим вниз) — опускаются в поле зрения
+  const mid = mode === 'walk' ? onEdgePlane(e, 0, 0) : null, off = mode === 'walk' ? 0 : spread(e, e.len / 2, e.z1);
+  if (off) sizes.lines = { total: e.z1, chain: e.z1 };
+  else if (!sizes.lines || (mid && mid[0] > -500 && mid[0] < e.len + 500)) {
+    const hi = onEdgePlane(e, 0, 0.8)?.[1] ?? 1e9, lo = onEdgePlane(e, 0, 0.62)?.[1] ?? 1e9;
+    const total = Math.max(e.z0 + 250, Math.min(e.z1 - 90, hi));
+    sizes.lines = { total, chain: Math.max(e.z0 + 120, Math.min(e.z1 - 230, lo, total - 60)) };
+  }
+  const { total, chain } = sizes.lines, H2 = (s0, s1, z, exact, k = 0.8) => dimLine(edgePt(e, s0, z, off * k), edgePt(e, s1, z, off * k), s1 - s0, exact, labels, view);
+  const V = (s, z0, z1, exact) => mode !== 'top' && dimLine(edgePt(e, s, z0), edgePt(e, s, z1), z1 - z0, exact, labels, view);
+  const up = new Path2D();                                 // выноски от углов проёма к цепочке
+  for (const q of o ? [o] : e.openings) for (const s of [q.s0, q.s1]) {
+    const g = chain > q.z1 ? screenSeg(edgePt(e, s, q.z1), edgePt(e, s, chain, off * 0.8)) : chain < q.z0 ? screenSeg(edgePt(e, s, q.z0), edgePt(e, s, chain)) : null;
+    if (g) { up.moveTo(...g.p); up.lineTo(...g.q); }
+  }
+  strokeHalo(up, 'rgba(106,115,125,.8)', 1);
+  if (o) {                                                 // дверь / окно
+    H2(o.s0, o.s1, chain, o.width_exact); H2(0, o.s0, chain, o.before_exact); H2(o.s1, e.len, chain, o.after_exact);
+    const w = o.s1 - o.s0, s = pickSide(e, [o.s0 + w * 0.12, o.s1 - w * 0.12, o.s0 + w / 2], (o.z0 + o.z1) / 2) ?? o.s0 + w / 2;
+    V(s, o.z0, o.z1, o.height_exact);
+    if (o.z0 - e.z0 > 20) V(s, e.z0, o.z0, o.sill_exact);  // окно: низ от пола
+    const room = sizes.data.rooms.find((r) => r.edges.includes(e)), box = { s0: o.s0, s1: o.s1, t0: 0, t1: 200, z0: o.z0, z1: o.z1 };
+    for (const dir of [-1, 1]) {                           // до ближайшего предмета у этой стены — на его высоте, ниже цепочки
+      const { wall, item } = nearest(room, e, box, o.id, null, 's', dir);
+      if (!item || item.d < 1 || !wall || wall.d - item.d < 1) continue;
+      const x = dir < 0 ? o.s0 : o.s1, z = Math.min(item.z, chain - 130);
+      H2(Math.min(x, x + dir * item.d), Math.max(x, x + dir * item.d), z, item.exact, 1.9);
+    }
+  } else {                                                 // стена
+    H2(0, e.len, total, e.exact, 1.9);
+    let x = 0;
+    e.openings.forEach((q, i) => { H2(x, q.s0, chain, !i && q.before_exact); H2(q.s0, q.s1, chain, q.width_exact); x = q.s1; });
+    if (e.openings.length) H2(x, e.len, chain, e.openings.at(-1).after_exact);
+    const free = (s) => s > 30 && s < e.len - 30 && !e.openings.some((q) => s > q.s0 - 20 && s < q.s1 + 20);
+    const cand = [150, e.len - 150, ...e.openings.flatMap((q) => [q.s0 - 120, q.s1 + 120])].filter(free);
+    let s = pickSide(e, cand, 1400);
+    if (s === null) s = Math.max(30, Math.min(e.len - 30, onEdgePlane(e, -0.6, 0)?.[0] ?? e.len / 2));   // края не видны — слева в кадре
+    V(s, e.z0, e.z1, e.height_exact);
+  }
+  finishSizes(labels, W);
+}
+function finishSizes(labels, W) {                          // числа — поверх всех линий
+  for (const r of labels) r.draw();
+  if (sizes.pinned) {
+    const text = TOUCH ? 'Размеры закреплены' : 'Размеры закреплены · R — снять', w = sctx.measureText(text).width + 24;
+    sctx.fillStyle = 'rgba(31,35,40,.82)'; sctx.beginPath(); sctx.roundRect(W / 2 - w / 2, 14, w, 28, 8); sctx.fill();
+    sctx.fillStyle = '#fff'; sctx.fillText(text, W / 2, 28.5);
+  }
+}
+function setSizesTarget(t) {
+  if (t?.e === sizes.target?.e && t?.o === sizes.target?.o && t?.key === sizes.target?.key) return;
+  sizes.target = t; sizes.lines = sizes.side = null; sizes.dirty = true;
+  paintPin();
+}
+const pinEl = document.getElementById('sizes-pin');        // телефон: кнопка вместо клавиши R
+function paintPin() {
+  if (!pinEl) return;
+  pinEl.style.display = TOUCH && sizes.on && (sizes.pinned || sizes.target) ? 'block' : 'none';
+  pinEl.textContent = sizes.pinned ? 'Снять размеры' : 'Закрепить размеры';
+}
+function togglePin() {
+  if (!sizes.on || !(sizes.pinned || sizes.target)) return;
+  sizes.pinned = !sizes.pinned; sizes.pick = sizes.dirty = true; paintPin();
+}
+// прицел: мышь захвачена — всегда; с «Размерами» — и без захвата в «Ходить», на телефоне — в любом режиме
+function paintCross() { cross.style.display = walk.isLocked || sizes.on && (TOUCH || mode === 'walk') ? 'block' : 'none'; }
+function updateSizes(changed) {                            // из цикла: прицел проверяется ~8 раз в секунду, рисуется вместе с кадром
+  const aim = TOUCH || mode === 'walk' ? CENTER : mouseNdc;
+  if (changed) sizes.pick = sizes.dirty = true;
+  if (aim !== sizes.aim) { sizes.aim = aim; sizes.pick = true; }
+  if (sizes.on && sizes.data && modelRoot && !sizes.pinned && !(sizes.drag && !TOUCH)) {   // мышь крутит модель — цель не меняется
+    const now = performance.now();
+    if (sizes.pick && now - sizes.pickT > 120) {
+      sizes.pickT = now; sizes.pick = false;
+      sizes.found = aim ? sizesAt(...aim) : null;
+      if (sizes.found) { sizes.seenT = now; setSizesTarget(sizes.found); }
+    }
+    if (!sizes.found && sizes.target && now - sizes.seenT > 300) setSizesTarget(null);   // короткий промах — не мигать
+  }
+  if (sizes.dirty) { sizes.dirty = false; drawSizes(); }
+}
+const CENTER = [0, 0];
+orbit.addEventListener('start', () => { sizes.drag = true; });
+orbit.addEventListener('end', () => { sizes.drag = false; sizes.pick = true; });
+function resetSizes() { sizes.pinned = false; sizes.found = null; setSizesTarget(null); sizes.pick = sizes.dirty = true; paintPin(); paintCross(); }
+function setSizes(on) {
+  sizes.on = on; resetSizes();
+  if (on && !sizes.data) fetch('dims.json?v=' + Date.now()).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); })
+    .then((j) => { sizes.data = j; sizes.pick = true; }).catch((err) => console.warn('dims.json', err));
+}
+Object.assign(window.apt205, { sizes, allItems, backEdge, inFrame, nearest });   // для отладки из консоли
+if (sizesEl) {
+  try { sizesEl.checked = localStorage.getItem(KEY + '.sizes') === '1'; } catch (e) {}
+  sizesEl.addEventListener('change', () => { setSizes(sizesEl.checked); try { localStorage.setItem(KEY + '.sizes', sizesEl.checked ? '1' : '0'); } catch (e) {} });
+  addEventListener('keydown', (e) => {                     // R — закрепить / снять
+    if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) togglePin();
+  });
+  pinEl?.addEventListener('click', togglePin);
+  const note = document.getElementById('sizes-note');
+  if (note && TOUCH) note.textContent = 'Наведи прицел в середине экрана. Закрепить и снять — кнопкой внизу';
+  setSizes(sizesEl.checked);
+}
+
 // ── цикл ───────────────────────────────────────────────
 const clock = new THREE.Clock();
 const lastView = new THREE.Matrix4(), lastProj = new THREE.Matrix4();
@@ -1177,6 +1582,7 @@ renderer.setAnimationLoop(() => {
   if (moved) { lastView.copy(camera.matrixWorld); lastProj.copy(camera.projectionMatrix); hoverDirty = true; viewDirty = true; }
   saveViewSoon();
   updateHover();
+  updateSizes(moved || needsRender);
   if (!moved && !needsRender) return;                      // ничего не изменилось — прошлый кадр остаётся на экране
   needsRender = false;
   updateMirrorSight();

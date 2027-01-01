@@ -5,7 +5,7 @@
         MODEL_DIR default: data/model (квартира 205); data/storage — кладовка (сборка в build/storage)
 
 Outputs: <slug>_plan.dxf, <slug>_plan_with_scan.dxf (+ scan_underlay.png; только если project.scan_underlay),
-         geometry.json, summary.txt, site.json (слой 60 — участок/пейзаж, только для просмотрщика; если есть 60_site.yaml)
+         geometry.json, summary.txt, dims.json (размеры стен и проёмов для просмотрщика), site.json (слой 60 — участок/пейзаж, только для просмотрщика; если есть 60_site.yaml)
          slug — project: slug в 00_project.yaml (по умолчанию apt205)
 """
 import sys, pathlib, json
@@ -14,6 +14,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from gen.model import load_model, walls_by_type, ModelError, ROOT, MODEL_DIR
 from gen.export_dxf import export_dxf
 from gen.export_geometry import export_geometry
+from gen.export_dims import export_dims
 
 
 def export_site(path, model_dir):
@@ -66,6 +67,7 @@ def main():
     else:
         e2 = export_dxf(m, out / f"{slug}_plan_with_scan.dxf", with_scan=True) if SCAN.exists() else "нет скана (пропущено)"
     hashes = export_geometry(m, out / "geometry.json")
+    export_dims(m, out / "dims.json")
     export_site(out / "site.json", model_dir)
 
     lines = [f"{P.get('name', slug)} — сводка сборки", ""]
