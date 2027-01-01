@@ -147,6 +147,9 @@ materials:
   switch_white:  {color: "#F7F7F5", roughness: 0.3, src: user}                              # выключатель — белый пластик, полуглянец
   switch_key:    {color: "#E6E6E2", roughness: 0.15, src: assumed}                         # клавиша выключателя — белая, чуть темнее и глянцевее рамки (иначе сливается)
   # лампочки в комнатах (со слов 2026-12-12) — УСЛОВНО: белый потолочный патрон, матовая колба тёплого света ≈ 2700 K
+  # электрощит в холле без крышки (фото 2026-12-31): кирпичная ниша и серая рама автоматов (оттенки — допущение)
+  panel_niche:   {color: "#6E3322", roughness: 0.9, src: assumed}
+  panel_grey:    {color: "#77787A", roughness: 0.5, src: assumed}
   lamp_socket:   {color: "#F4F4F1", roughness: 0.4, src: assumed}
   lamp_bulb:     {color: "#FFF6E6", roughness: 0.3, emission: "#FFDDB0", emission_strength: 6, src: assumed}
   curtain_rail:    {color: "#F1F1EF", roughness: 0.5, src: assumed}          # карниз VIDGA — белый
