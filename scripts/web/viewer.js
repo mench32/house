@@ -33,7 +33,6 @@ const cross = document.getElementById('cross');
 
 // ── сцена ───────────────────────────────────────────────
 const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;       // Khronos PBR Neutral: цвета материалов как есть (белая краска остаётся белой), мягко гасит только пересветы
@@ -43,11 +42,36 @@ renderer.shadowMap.type = THREE.PCFShadowMap;            // + radius → раз�
 renderer.shadowMap.autoUpdate = false;                   // квартира неподвижна: тени считаются заново только после изменений (sceneChanged)
 document.body.appendChild(renderer.domElement);
 
+// ── качество графики (список «Качество»; запоминается на устройстве, общее для квартиры и кладовки) ──
+//   px — предел точек на пиксель экрана; mirror — чёткость живых отражений (0 — без них, просто блестящая панель);
+//   mirrorSkip — чего нет в отражении: предметы меньше этой доли расстояния до зеркала (0 — отражается всё);
+//   terrain — шаг сетки рельефа (1 — весь, 2 — вчетверо меньше треугольников, 0 — только небо); shadow — карта тени солнца;
+//   idleStrips — считать ли выключенную подсветку (нет — легче, но при первом включении короткая задержка);
+//   lamps — сколько ближайших ламп и окон светит в «Ходить» (0 — все); fps — предел кадров в секунду (0 — как у экрана)
+const QUALITY = {
+  high: { label: 'Высокое', px: 2, mirror: 1, mirrorSkip: 0, terrain: 1, shadow: 4096, idleStrips: true, lamps: 0, fps: 0 },
+  medium: { label: 'Среднее', px: 1.5, mirror: 0.5, mirrorSkip: 0.03, terrain: 2, shadow: 2048, idleStrips: false, lamps: 0, fps: 60 },
+  low: { label: 'Низкое', px: 1, mirror: 0, mirrorSkip: 0, terrain: 0, shadow: 1024, idleStrips: false, lamps: 2, fps: 30 },
+};
+const AUTO_ORDER = ['high', 'medium', 'low'];              // «Авто» только опускается по этому списку
+const AUTO_FPS = 60, AUTO_SLOW = 24, AUTO_FRAMES = 45;     // «Авто»: предел кадров; медленно — кадр дольше 24 мс (по 45 кадрам движения)
+const AUTO_KEEP = 7 * 864e5;                               // найденный «Авто» уровень помним неделю, потом пробуем заново
+const QUALITY_KEY = 'house.quality', AUTO_KEY = 'house.quality_auto';
+let qualityChoice = 'auto', qualityLevel = 'high', Q = QUALITY.high;   // выбор в списке; уровень, который действует; его числа
+function autoStart() {                                     // с чего начинает «Авто»: найденное раньше, иначе по видеокарте
+  try { const v = JSON.parse(localStorage.getItem(AUTO_KEY)); if (v && QUALITY[v.level] && Date.now() - v.at < AUTO_KEEP) return v.level; } catch (e) {}
+  const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
+  const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return 'low';   // видеокарты нет, рисует процессор
+  return /intel/i.test(gpu) && !/\barc\b/i.test(gpu) ? 'medium' : 'high';       // встроенная Intel
+}
+
 // ── рисуем только когда что-то изменилось (меньше нагрев): камера сдвинулась или вызван invalidate / sceneChanged ──
+const reflectors = [];                                     // живые зеркала: {ref, w, h, live, pts: точки на зеркале (мир), small: мелочь вне отражения}
 let itemsStale = true;                                     // предметы сдвинулись или сменился вариант: габариты для «Размеров» посчитать заново
 let needsRender = true, hoverDirty = true;                // hoverDirty — сдвинулись камера / мышь или поменялась сцена: проверить дверь под курсором
 function invalidate() { needsRender = true; }                                    // картинка изменилась, тени — нет (яркость, размер окна)
-function sceneChanged() { itemsStale = true; syncStripLights(); renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
+function sceneChanged() { itemsStale = true; for (const R of reflectors) R.small = null; syncStripLights(); renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ecf1);
@@ -462,11 +486,10 @@ function addSlatSlider(box) {                              // под перек�
 
 // ── зеркала: материал M_mirror → настоящее отражение (Reflector) на наружной грани ──
 let mirrorEnv = null;                                      // окружение для зеркал (работает в любом браузере)
-const reflectors = [];                                     // {ref, live, pts: точки на зеркале (мир)}
 const mirrorWalls = [];                                    // стены — заслоняют зеркала
 const sightRay = new THREE.Raycaster();
 function updateMirrorSight() {                             // live = из камеры видна хоть одна точка зеркала (сквозь проём, не через стену)
-  if (!reflectors.length) return;
+  if (!reflectors.length || !Q.mirror) return;
   const ws = mirrorWalls.filter(shown), from = camera.position, d = new THREE.Vector3();
   for (const R of reflectors) {
     if (!R.ref.visible) { R.live = false; continue; }      // другой вариант зеркала — не считаем
@@ -476,6 +499,28 @@ function updateMirrorSight() {                             // live = из кам
       return sightRay.intersectObjects(ws, false).length === 0;
     });
   }
+}
+function mirrorPixels(w, h) {                              // размер картинки отражения: длинная сторона — 1024 точки на пиксель экрана
+  const k = 1024 * Math.min(window.devicePixelRatio, 2) * (Q.mirror || 0.25) / Math.max(w, h);
+  return [Math.max(1, Math.round(k * w)), Math.max(1, Math.round(k * h))];
+}
+function mirrorQuality(R) {                                // без отражений плоскость не рисуется вовсе (слои), под ней — блестящая панель
+  if (Q.mirror) R.ref.layers.set(0); else R.ref.layers.disableAll();
+  R.ref.getRenderTarget().setSize(...mirrorPixels(R.w, R.h));
+}
+const ballAt = new THREE.Vector3();
+function mirrorSmall(R) {                                  // детали, которые в этом зеркале слишком мелкие (Q.mirrorSkip); список — до изменения сцены
+  if (!Q.mirrorSkip) return [];
+  if (R.small) return R.small;
+  R.small = [];
+  scene.traverse((o) => {
+    if (!o.isMesh || !o.geometry.attributes.position || reflectors.some((x) => x.ref === o)) return;
+    if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
+    const b = o.geometry.boundingSphere;
+    const d = ballAt.copy(b.center).applyMatrix4(o.matrixWorld).distanceTo(R.ref.position);
+    if (b.radius * o.matrixWorld.getMaxScaleOnAxis() < Q.mirrorSkip * d) R.small.push(o);
+  });
+  return R.small;
 }
 function buildMirrors(root) {
   if (!mirrorEnv) mirrorEnv = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.02).texture;
@@ -493,10 +538,10 @@ function buildMirrors(root) {
     const ax = s.x <= s.y && s.x <= s.z ? 'x' : (s.z <= s.y ? 'z' : 'y');
     const sign = Math.sign(c[ax] - oc[ax]) || 1;
     const w = ax === 'x' ? s.z : s.x, h = ax === 'y' ? s.z : s.y;
-    const px = Math.min(window.devicePixelRatio, 2);
     if (new URLSearchParams(location.search).has("noreflector")) continue;   // проверка запасного варианта
+    const [tw, th] = mirrorPixels(w, h);
     const ref = new Reflector(new THREE.PlaneGeometry(w, h), {
-      textureWidth: Math.round(1024 * px * w / Math.max(w, h)), textureHeight: Math.round(1024 * px * h / Math.max(w, h)),
+      textureWidth: tw, textureHeight: th,
       color: 0xa9b6be, clipBias: 0.003 });          // холодный серо-голубой оттенок стекла
     ref.position.copy(c); ref.position[ax] += sign * (s[ax] / 2 + 0.0005);
     if (ax === 'x') ref.rotation.y = sign * Math.PI / 2;
@@ -505,12 +550,18 @@ function buildMirrors(root) {
     ref.userData = { ...dataOf(m) };
     // отражение пересчитываем, только если зеркало видно хоть краем (не закрыто стенами); иначе — прошлое отражение, его всё равно не видно
     ref.updateMatrixWorld(true);
-    const R = { ref, live: true, pts: [] };
+    const R = { ref, w, h, live: true, pts: [] };
     for (const fx of [-0.48, 0, 0.48]) for (const fy of [-0.48, 0, 0.48])
       R.pts.push(new THREE.Vector3(fx * w, fy * h, 0.01).applyMatrix4(ref.matrixWorld));   // сетка 3 × 3 точек в 1 см перед зеркалом
     const update = ref.onBeforeRender;
-    ref.onBeforeRender = (...a) => { if (R.live) update.apply(ref, a); };
-    reflectors.push(R);
+    ref.onBeforeRender = (...a) => {
+      if (!R.live) return;
+      const hide = mirrorSmall(R).filter((o) => o.visible);   // дальняя мелочь: на время отражения прячем
+      for (const o of hide) o.visible = false;
+      update.apply(ref, a);
+      for (const o of hide) o.visible = true;
+    };
+    reflectors.push(R); mirrorQuality(R);
     // варианты зеркала (переключатели): отражение видно вместе со своей деталью
     ref.visible = groupOn.get(dataOf(m).group || 'Прочее') !== false && variantOk(ref);
     for (const k of [ref.userData.option, ...needOf(ref.userData).map(([k]) => k)])
@@ -534,7 +585,12 @@ let skyK = 1;                                              // доля днев�
 RectAreaLightUniformsLib.init();
 const sunIn = new THREE.DirectionalLight(0xfff1dc, SUN_IN);
 sunIn.castShadow = true;
-sunIn.shadow.mapSize.set(TOUCH ? 2048 : 4096, TOUCH ? 2048 : 4096);   // квартира ~20 м → ~5 мм на точку тени (телефон — 1 см)
+function shadowQuality() {                                 // квартира ~20 м: 4096 → ~5 мм на точку тени, 2048 → 1 см (телефон — не больше)
+  const n = TOUCH ? Math.min(Q.shadow, 2048) : Q.shadow, sh = sunIn.shadow;
+  if (sh.mapSize.x === n) return;
+  sh.mapSize.set(n, n);
+  if (sh.map) { sh.map.dispose(); sh.map = null; }         // карта нужного размера создастся при следующем кадре
+}
 sunIn.shadow.bias = -0.0002; sunIn.shadow.normalBias = 0.03; sunIn.shadow.radius = 3;
 daylight.add(sunIn, sunIn.target);
 let sunInDir = new THREE.Vector3(-0.4, 0.75, 0.5).normalize();   // пока нет site.json — условно
@@ -579,7 +635,8 @@ function buildDaylight() {
 
 // ── подсветка кухни (LED1 под шкафами, LED2 над шкафами): у каждой светящейся детали (userData.light_dir: down | up) —
 // прямоугольный свет по всей её длине, вниз или вверх; светит, только когда деталь видна (галочка / клик по выключателю).
-// Свет есть всегда, выключенный — с нулевой яркостью: число источников не меняется → шейдеры не пересобираются.
+// На «Высоком» свет есть всегда, выключенный — с нулевой яркостью: число источников не меняется → шейдеры не пересобираются.
+// Ниже выключенный свет не считается (Q.idleStrips).
 function buildStripLights(root) {
   root.traverse((o) => {
     const mt = o.material, dir = o.isMesh && dataOf(o).light_dir;
@@ -609,6 +666,7 @@ function syncStripLights() {
     let on = true;
     for (let o = m; o; o = o.parent) if (!o.visible) { on = false; break; }
     L.intensity = on ? (L.userData.on ?? STRIP_IN) : 0;
+    L.visible = on || Q.idleStrips;
   }
 }
 
@@ -708,6 +766,14 @@ function terrainColor(h, slope, sea, c) {
   return c.lerp(T_SAND, 1 - THREE.MathUtils.smoothstep(h, sea + 2, sea + 6));
 }
 // кольца рельефа: сетки высот вокруг дома (x — восток, строка — север), внутреннее кольцо вырезано из внешнего
+let terrainGroup = null;
+function terrainQuality() {
+  if (terrainGroup) {
+    terrainGroup.visible = Q.terrain > 0;
+    if (Q.terrain) for (const m of terrainGroup.children) m.geometry.setIndex(m.userData.index[Q.terrain]);
+  }
+  document.getElementById('credit').style.display = landscapeShown && Q.terrain ? '' : 'none';   // источник рельефа — когда он виден
+}
 async function loadTerrain(s) {
   const t = s.terrain;
   const all = new Int16Array(await (await fetch(t.file + '?v=' + Date.now())).arrayBuffer());
@@ -725,21 +791,27 @@ async function loadTerrain(s) {
       const sy = (H(i, Math.min(j + 1, n - 1)) - H(i, Math.max(j - 1, 0))) / (2 * st);
       terrainColor(h, Math.hypot(sx, sy), sea, c); col[v * 3] = c.r; col[v * 3 + 1] = c.g; col[v * 3 + 2] = c.b;
     }
-    const idx = [];
-    for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
-      const e0 = -r.half + i * st, n0 = -r.half + j * st;
-      if (e0 >= -inner && e0 + st <= inner && n0 >= -inner && n0 + st <= inner) continue;   // под внутренним кольцом
-      const a = j * n + i, b = a + 1, cc = a + n, d = cc + 1;
-      idx.push(a, b, cc, b, d, cc);
-    }
+    const faces = (q) => {                                 // треугольники сетки через q точек (1 — все)
+      const idx = [], s = st * q;
+      for (let j = 0; j < n - 1; j += q) for (let i = 0; i < n - 1; i += q) {
+        const e0 = -r.half + i * st, n0 = -r.half + j * st;
+        if (e0 >= -inner && e0 + s <= inner && n0 >= -inner && n0 + s <= inner) continue;   // под внутренним кольцом
+        const a = j * n + i, b = a + q, cc = a + n * q, d = cc + q;
+        idx.push(a, b, cc, b, d, cc);
+      }
+      return new THREE.BufferAttribute(new Uint32Array(idx), 1);
+    };
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.setIndex(new THREE.BufferAttribute(new Uint32Array(idx), 1));
-    geo.computeVertexNormals();
-    g.add(new THREE.Mesh(geo, mat));
+    const index = { 1: faces(1), 2: faces(2) };            // сторона сетки n − 1 делится на 2
+    geo.setIndex(index[1]);
+    geo.computeVertexNormals();                            // нормали — по полной сетке: упрощённый рельеф освещён так же
+    const mesh = new THREE.Mesh(geo, mat); mesh.userData.index = index;
+    g.add(mesh);
   });
-  landscape.add(g);
+  landscape.add(g); terrainGroup = g;
+  terrainQuality();
   sceneChanged();
 }
 
@@ -779,7 +851,7 @@ function buildLandscape(s) {
 function updateLandscape() {
   const on = !!siteInfo && landscapeOn && mode !== 'top';  // на виде сверху (план) — без пейзажа
   landscapeShown = on;
-  document.getElementById('credit').style.display = on ? '' : 'none';
+  terrainQuality();
   sceneChanged();
 }
 
@@ -1052,6 +1124,53 @@ landEl.addEventListener('change', () => {
   landscapeOn = landEl.checked; updateLandscape();
   try { localStorage.setItem(KEY + '.landscape', landscapeOn ? '1' : '0'); } catch (e) {}
 });
+// список «Качество»
+const qualityEl = document.getElementById('quality'), qualityNote = document.getElementById('quality-note');
+function applyQuality(level) {
+  qualityLevel = level; Q = QUALITY[level];
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.px));
+  for (const R of reflectors) mirrorQuality(R);
+  shadowQuality(); terrainQuality();
+  for (const L of [...indoor.children, ...skyLights]) L.visible = true;   // ближайшие (Q.lamps) выберет nearLights
+  qualityNote.textContent = qualityChoice === 'auto' ? `Сейчас: ${Q.label.toLowerCase()}. Снизится само, если тормозит` : '';
+  sceneChanged();
+}
+function setQuality(choice) {
+  qualityChoice = choice; pace.length = 0;
+  applyQuality(choice === 'auto' ? autoStart() : choice);
+}
+// «Ходить» на «Низком»: светят только ближайшие лампы и окна (их число постоянно — шейдеры не пересобираются)
+function nearLights() {
+  if (!Q.lamps) return;
+  for (const list of [indoor.children, skyLights]) {
+    const near = mode === 'walk' ? [...list].sort((a, b) => a.position.distanceToSquared(camera.position) - b.position.distanceToSquared(camera.position)).slice(0, Q.lamps) : list;
+    for (const L of list) L.visible = near.includes(L);
+  }
+}
+// «Авто»: пока камера движется, меряем время между кадрами; медленно — на уровень ниже. Сравниваем и с частотой самого экрана
+// (промежутки без отрисовки): у экрана на 30 Гц или в режиме экономии энергии снижать качество бесполезно
+const pace = [], idlePace = [];
+const median = (a) => [...a].sort((x, y) => x - y)[a.length >> 1];
+function watchPace(gap, drew) {                            // gap — мс с прошлого кадра экрана; drew — в прошлый раз рисовали
+  if (qualityChoice !== 'auto' || gap > 250) return;       // > 250 мс — вкладку сворачивали или шла загрузка
+  if (!drew) { idlePace.push(gap); if (idlePace.length > 60) idlePace.shift(); return; }
+  pace.push(gap);
+  if (pace.length < AUTO_FRAMES) return;
+  const t = median(pace), base = idlePace.length > 20 ? median(idlePace) : 16.7; pace.length = 0;
+  const next = AUTO_ORDER[AUTO_ORDER.indexOf(qualityLevel) + 1];
+  if (!next || t < AUTO_SLOW || t < base * 1.4) return;
+  try { localStorage.setItem(AUTO_KEY, JSON.stringify({ level: next, at: Date.now() })); } catch (e) {}
+  applyQuality(next);
+}
+try { const v = localStorage.getItem(QUALITY_KEY); if (v === 'auto' || QUALITY[v]) qualityChoice = v; } catch (e) {}
+qualityEl.value = qualityChoice;
+qualityEl.addEventListener('change', () => {
+  try { localStorage.setItem(QUALITY_KEY, qualityEl.value); localStorage.removeItem(AUTO_KEY); } catch (e) {}   // «Авто» выбрали заново — пробуем с начала
+  setQuality(qualityEl.value); qualityEl.blur();           // иначе стрелки листали бы список, а не вели по комнате
+});
+setQuality(qualityChoice);
+Object.assign(window.apt205, { renderer, setQuality, watchPace, quality: () => ({ choice: qualityChoice, level: qualityLevel }) });   // для отладки из консоли
+
 renderer.domElement.addEventListener('click', () => { if (!TOUCH && mode === 'walk' && !walk.isLocked) walk.lock(); });
 walk.addEventListener('lock', paintCross);
 walk.addEventListener('unlock', () => { paintCross(); cross.classList.remove('act'); });
@@ -1573,7 +1692,12 @@ if (sizesEl) {
 // ── цикл ───────────────────────────────────────────────
 const clock = new THREE.Clock();
 const lastView = new THREE.Matrix4(), lastProj = new THREE.Matrix4();
-renderer.setAnimationLoop(() => {
+let tickAt = 0, frameAt = 0, drew = false;                 // прошлый кадр экрана, прошлый обработанный, рисовали ли в нём
+renderer.setAnimationLoop((now) => {
+  const cap = qualityChoice === 'auto' ? Math.min(Q.fps || AUTO_FPS, AUTO_FPS) : Q.fps;
+  if (cap && now - frameAt < 1000 / cap - 3) { if (!drew) watchPace(now - tickAt, false); tickAt = now; return; }   // рано: кадр пропускаем
+  watchPace(drew ? now - frameAt : now - tickAt, drew);
+  tickAt = frameAt = now; drew = false;
   const dt = Math.min(clock.getDelta(), 0.05);
   if (mode === 'walk' && (walk.isLocked || TOUCH)) { stepEye(dt); stepWalk(dt); }
   if (orbit.enabled) orbit.update();
@@ -1584,7 +1708,8 @@ renderer.setAnimationLoop(() => {
   updateHover();
   updateSizes(moved || needsRender);
   if (!moved && !needsRender) return;                      // ничего не изменилось — прошлый кадр остаётся на экране
-  needsRender = false;
+  needsRender = false; drew = true;
+  nearLights();
   updateMirrorSight();
   if (landscapeShown) {                                    // сначала улица своей камерой (до 70 км), потом квартира поверх
     farCam.copy(camera); farCam.near = 1; farCam.far = 70000; farCam.updateProjectionMatrix();

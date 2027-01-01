@@ -19,6 +19,7 @@
   .ikea-lock button { font: inherit; padding: 4px 8px; }
   .ikea-lock .ikea-msg { flex-basis: 100%; }
   .ikea-lock .ikea-msg:empty { display: none; }
+  #quality { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid #d0d7de; border-radius: 8px; background: #fff; color: inherit; }
   .opt-note { color: var(--muted); font-size: 12px; }
   .rooms { display: flex; flex-direction: column; gap: 4px; }
   .rooms button { text-align: left; display: flex; justify-content: space-between; }
