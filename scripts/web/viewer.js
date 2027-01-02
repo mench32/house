@@ -63,6 +63,9 @@ const QUALITY_KEY = 'house.quality', AUTO_KEY = 'house.quality_auto';
 let qualityChoice = 'auto', qualityLevel = 'high', Q = QUALITY.high;   // выбор в списке; уровень, который действует; его числа
 function autoStart() {                                     // с чего начинает «Авто»: найденное раньше, иначе по видеокарте
   try { const v = JSON.parse(localStorage.getItem(AUTO_KEY)); if (v && QUALITY[v.level] && Date.now() - v.at < AUTO_KEEP) return v.level; } catch (e) {}
+  return gpuLevel();
+}
+function gpuLevel() {                                      // уровень по названию видеокарты
   const gl = renderer.getContext(), ext = gl.getExtension('WEBGL_debug_renderer_info');
   const gpu = String(gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
   if (/swiftshader|llvmpipe|software|basic render/i.test(gpu)) return 'low';   // видеокарты нет, рисует процессор
@@ -1461,7 +1464,7 @@ document.addEventListener('mousedown', (e) => { if (walk.isLocked && e.button ==
 // остальное (обзор, сверху, телефон): короткое касание / клик без сдвига — дверь под пальцем / курсором
 const tap = { id: null, x: 0, y: 0, t: 0 };
 renderer.domElement.addEventListener('pointerdown', (e) => {
-  if (walk.isLocked || (mode === 'walk' && e.pointerType === 'mouse') || e.button !== 0) return;   // мышь в «Ходить» — захват
+  if (photo || walk.isLocked || (mode === 'walk' && e.pointerType === 'mouse') || e.button !== 0) return;   // мышь в «Ходить» — захват
   tap.id = e.pointerId; tap.x = e.clientX; tap.y = e.clientY; tap.t = performance.now();
 });
 renderer.domElement.addEventListener('pointerup', (e) => {
@@ -1963,7 +1966,7 @@ if (sizesEl) {
   try { sizesEl.checked = localStorage.getItem(KEY + '.sizes') === '1'; } catch (e) {}
   sizesEl.addEventListener('change', () => { setSizes(sizesEl.checked); try { localStorage.setItem(KEY + '.sizes', sizesEl.checked ? '1' : '0'); } catch (e) {} });
   addEventListener('keydown', (e) => {                     // R — закрепить / снять
-    if (e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) togglePin();
+    if (!photo && e.code === 'KeyR' && !e.repeat && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(e)) togglePin();
   });
   pinEl?.addEventListener('click', togglePin);
   const note = document.getElementById('sizes-note');
@@ -1983,11 +1986,127 @@ function drawView(cam) {
   renderer.autoClear = true; scene.background = bg;
 }
 
+// ── «Фото»: неподвижный кадр досчитывается с настоящим светом (photo.js загружается только по кнопке) ──
+// Силы света подобраны по скриншотам так, чтобы при яркости 1 белые стены были близки к обычному кадру.
+const PHOTO = {                                            // lamp — лампочка, кд; sky — небо; sun — солнце; see — улица в окне; out — балкон относительно комнаты
+  lampColor: new THREE.Color(0xfff8f0), strip: 1,
+  lamps: { lamp: 8, sky: 2, sun: 0, see: 1, out: 1 }, windows: { lamp: 0, sky: 60, sun: 7, see: 1.2, out: 0.1 },   // «Ходить»
+  lampsTop: { lamp: 3, sky: 1.6, sun: 0, see: 1, out: 1 }, windowsTop: { lamp: 0, sky: 1.6, sun: 1.3, see: 1, out: 1 },   // «Обзор» и «Сверху»: крыши нет, небо светит в комнаты
+};
+const photoEl = (id) => document.getElementById('photo-' + id);
+let photo = null, photoText = '';
+const canPhoto = !!photoEl('on') && !TOUCH && gpuLevel() === 'high'
+  && ['EXT_color_buffer_float', 'EXT_float_blend', 'OES_texture_float_linear'].every((n) => renderer.getContext().getExtension(n));
+function photoInfo() {                                     // что и при каком свете снимаем: то, что видно сейчас
+  const meshes = [], mirrors = new Set(reflectors.map((R) => R.ref)), ghosts = new Set(), win = lightMode === 'windows';
+  scene.updateMatrixWorld();
+  const take = (o) => o.isMesh && o.geometry.attributes.position && o.material && o.material.visible !== false && o.material.colorWrite !== false;
+  scene.traverseVisible((o) => { if (take(o)) meshes.push(o); });
+  for (const o of groups.get('Потолок') || []) if (!o.visible && take(o) && variantOk(o)) { ghosts.add(o); meshes.push(o); }   // «Обзор»: потолок скрыт, но солнце держит
+  const K = PHOTO[(win ? 'windows' : 'lamps') + (ghosts.size ? 'Top' : '')];
+  const box = new THREE.Box3(), lamps = [], strips = [], rgb = (c) => new THREE.Vector3(c.r, c.g, c.b);
+  if (!win) {
+    for (const o of meshes) if (/lamp_bulb/i.test(o.material.name) && /Колба/i.test(o.name)) {
+      const s = box.setFromObject(o).getSize(new THREE.Vector3());
+      lamps.push({ at: box.getCenter(new THREE.Vector3()), radius: s.y / 2, power: rgb(PHOTO.lampColor).multiplyScalar(K.lamp) });
+    }
+    for (const L of indoor.children) {                     // комната без своей лампочки — условная лампа, как в обычном кадре
+      const r = roomAt(L.position);
+      if (!lamps.some((l) => roomAt(l.at) === r)) lamps.push({ at: L.position.clone(), radius: 0.06, power: rgb(PHOTO.lampColor).multiplyScalar(K.lamp) });
+    }
+  }
+  for (const [o, L] of stripLights) {
+    if (!shown(o)) continue;
+    if (L.isPointLight) { lamps.push({ at: L.position.clone(), radius: 0.05, power: rgb(PHOTO.lampColor).multiplyScalar(K.lamp) }); continue; }
+    L.updateMatrixWorld();
+    const e = L.matrixWorld.elements;                      // светит вдоль −z: полуоси в таком порядке, чтобы их произведение смотрело туда же
+    strips.push({ at: L.position.clone(), u: new THREE.Vector3(e[4], e[5], e[6]).multiplyScalar(L.height / 2), v: new THREE.Vector3(e[0], e[1], e[2]).multiplyScalar(L.width / 2),
+      glow: rgb(L.color).multiplyScalar(STRIP_IN * PHOTO.strip) });
+  }
+  const portals = skyLights.map((L) => {
+    L.updateMatrixWorld(); const e = L.matrixWorld.elements;
+    return { at: L.position.clone(), u: new THREE.Vector3(e[0], e[1], e[2]).multiplyScalar(L.width / 2), v: new THREE.Vector3(e[4], e[5], e[6]).multiplyScalar(L.height / 2),
+      n: new THREE.Vector3(-e[8], -e[9], -e[10]) };
+  });
+  return { renderer, camera, meshes, mirrors, ghosts, lamps, strips, portals, background: scene.background,
+    sun: win && sunIn.intensity > 0 ? { dir: sunInDir.clone(), power: rgb(sunIn.color).multiplyScalar(sunIn.intensity * K.sun) } : null,
+    skyK: K.sky * (win ? skyK : 1), seeK: K.see, auto: ghosts.size ? null : win ? [0.1, 3] : [0.4, 2], outDim: K.out, balconies: rooms.filter((r) => r.outdoor).map((r) => new THREE.Vector4(r.box.min.x, r.box.min.z, r.box.max.x, r.box.max.z)),
+    bulbsOff: win,
+    drawOutdoor: landscapeShown ? (cam) => {
+      farCam.copy(cam); farCam.near = 1; farCam.far = 70000; farCam.updateProjectionMatrix(); farCam.matrixWorld.copy(cam.matrixWorld);
+      const a = renderer.autoClear; renderer.autoClear = false; renderer.render(outdoor, farCam); renderer.autoClear = a;
+    } : null };
+}
+function photoSay(t) { if (t !== photoText) photoEl('state').textContent = photoText = t; }
+async function photoOn() {
+  if (photo || !canPhoto || !modelRoot) return;
+  if (walk.isLocked) walk.unlock();
+  for (const k in keys) keys[k] = false;
+  const job = photo = { shot: null };                      // с этого места обычный цикл стоит
+  document.body.classList.add('photo'); photoEl('save').disabled = true; photoEl('line').style.width = '0';
+  photoEl('exposure').value = exp.value; photoSay('Готовлю сцену…');
+  try {
+    const { Photo } = await import('./photo.js' + new URL(import.meta.url).search);
+    await new Promise((r) => setTimeout(r, 30));           // надпись успеет появиться
+    if (photo !== job) return;
+    job.shot = new Photo(photoInfo());
+    await job.shot.start();
+    if (photo === job) photoSay('Считаю свет…');
+  } catch (e) {
+    console.warn('photo', e);
+    if (photo === job) { photoOff(); hint.textContent = 'Режим «Фото» не запустился на этом устройстве'; }
+  }
+}
+function photoOff() {
+  if (!photo) return;
+  const { shot } = photo; photo = null;
+  if (shot) shot.dispose();
+  document.body.classList.remove('photo');
+  renderer.toneMappingExposure = +exp.value;
+  clock.getDelta(); invalidate();
+}
+function photoTick(now) {
+  const { shot } = photo;
+  if (!shot || !shot.ready) return;
+  shot.step(now);
+  const p = shot.progress; photoEl('line').style.width = p * 100 + '%';
+  if (shot.passes > 0) photoEl('save').disabled = false;
+  if (shot.finished) { photoSay(`Готово за ${photoTime(shot.took)}`); return; }
+  const sec = (now - shot.startedAt) / 1000;
+  photoSay(`Считаю свет: ${Math.floor(p * 100)} %` + (p > 0.02 && sec > 2 ? ` · ещё ≈ ${photoTime(Math.ceil(sec * (1 - p) / p / 5) * 5)}` : ''));
+}
+const photoTime = (s) => s < 60 ? `${Math.max(1, Math.round(s))} с` : `${Math.floor(s / 60)} мин ${Math.round(s % 60)} с`;
+function photoSave() {
+  if (!photo?.shot?.passes) return;
+  photo.shot.show();                                       // картинку экрана браузер хранит только до конца этого же действия
+  const d = new Date(), two = (n) => String(n).padStart(2, '0');
+  const name = `${KEY}_foto_${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}_${two(d.getHours())}-${two(d.getMinutes())}-${two(d.getSeconds())}.png`;
+  renderer.domElement.toBlob((b) => {
+    if (!b) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  }, 'image/png');
+}
+if (!canPhoto) photoEl('on')?.remove();                    // телефон, слабая или неподходящая видеокарта
+else {
+  photoEl('on').addEventListener('click', () => { photoEl('on').blur(); photoOn(); });
+  photoEl('off').addEventListener('click', photoOff);
+  photoEl('save').addEventListener('click', photoSave);
+  photoEl('exposure').addEventListener('input', () => { renderer.toneMappingExposure = +photoEl('exposure').value; photo?.shot?.show(); });
+  addEventListener('keydown', (e) => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || typing(e)) return;
+    if (photo && e.code === 'Escape') photoOff();
+    else if (e.code === 'KeyF') { if (photo) photoOff(); else photoOn(); }
+  });
+  renderer.domElement.addEventListener('webglcontextlost', () => { if (photo) { photoOff(); hint.textContent = 'Видеокарта не справилась с «Фото»'; } });
+}
+
 // ── цикл ───────────────────────────────────────────────
 const clock = new THREE.Clock();
 const lastView = new THREE.Matrix4(), lastProj = new THREE.Matrix4();
 let tickAt = 0, frameAt = 0, drew = false;                 // прошлый кадр экрана, прошлый обработанный, рисовали ли в нём
 function tick(now) {
+  if (photo) { photoTick(now); return; }                   // «Фото»: камера стоит, обычные кадры не рисуются
   const cap = qualityChoice === 'auto' ? Math.min(Q.fps || AUTO_FPS, AUTO_FPS) : Q.fps;
   if (cap && now - frameAt < 1000 / cap - 3) { if (!drew) watchPace(now - tickAt, false); tickAt = now; return; }   // рано: кадр пропускаем
   watchPace(drew ? now - frameAt : now - tickAt, drew);
@@ -2010,7 +2129,7 @@ function tick(now) {
   if (Q.fine) renderFine(); else drawView(camera);
 }
 renderer.setAnimationLoop(tick);
-Object.assign(window.apt205, { tick, fineParts: () => ({ fine, aoMat, blurMat, outMat, indoor }) });                                // для отладки: один кадр без ожидания экрана
+Object.assign(window.apt205, { tick, photoOn, photoOff, photo: () => photo, PHOTO, fineParts: () => ({ fine, aoMat, blurMat, outMat, indoor }) });                                // для отладки: один кадр без ожидания экрана
 // ── режим и вид запоминаются в браузере: при следующем открытии — там же, где ушли ──
 // apt205.view = {mode, p: [x,y,z], q: [x,y,z,w] (Ходить) | t: [x,y,z] (цель обзора)}; в «Ходить» y — уровень глаз стоя (без приседания)
 const VIEW_KEY = KEY + '.view';
@@ -2046,4 +2165,4 @@ function frame() {
   if (Q.fine) { for (const R of reflectors) mirrorQuality(R); fineSize(); }
   invalidate();
 }
-addEventListener('resize', frame);
+addEventListener('resize', () => { if (photo) photoOff(); frame(); });

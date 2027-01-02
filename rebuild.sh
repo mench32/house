@@ -19,7 +19,7 @@ build_model() {
 build_model data/model build apt205
 build_model data/storage build/storage storage
 
-WEB="index.html storage.html viewer.js viewer.css raskroj.html"
+WEB="index.html storage.html viewer.js photo.js viewer.css raskroj.html"
 for f in $WEB; do cp "scripts/web/$f" build/web/; done
 cp build/site.json build/terrain.bin build/dims.json build/web/
 # страница для GitHub Pages (папка docs/ в репозитории)
