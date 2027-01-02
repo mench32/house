@@ -37,7 +37,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;       // Khronos PBR Neutral: цвета материалов как есть (белая краска остаётся белой), мягко гасит только пересветы
 renderer.toneMappingExposure = 1.0;
-renderer.shadowMap.enabled = true;                       // тени используются только в режиме «Только из окон»
+renderer.shadowMap.enabled = true;                       // тени: солнце в «Только из окон», лампы на «Максимальном»
 renderer.shadowMap.type = THREE.PCFShadowMap;            // + radius → размытые края теней
 renderer.shadowMap.autoUpdate = false;                   // квартира неподвижна: тени считаются заново только после изменений (sceneChanged)
 document.body.appendChild(renderer.domElement);
@@ -47,8 +47,10 @@ document.body.appendChild(renderer.domElement);
 //   mirrorSkip — чего нет в отражении: предметы меньше этой доли расстояния до зеркала (0 — отражается всё);
 //   terrain — шаг сетки рельефа (1 — весь, 2 — вчетверо меньше треугольников, 0 — только небо); shadow — карта тени солнца;
 //   idleStrips — считать ли выключенную подсветку (нет — легче, но при первом включении короткая задержка);
-//   lamps — сколько ближайших ламп и окон светит в «Ходить» (0 — все); fps — предел кадров в секунду (0 — как у экрана)
+//   lamps — сколько ближайших ламп и окон светит в «Ходить» (0 — все); fps — предел кадров в секунду (0 — как у экрана);
+//   fine — только «Максимальное»: затенение углов, отражения на глянце, тени от ламп, зеркала с чёткостью экрана
 const QUALITY = {
+  max: { label: 'Максимальное', px: 2, mirror: 1, mirrorSkip: 0, terrain: 1, shadow: 6144, idleStrips: true, lamps: 0, fps: 0, fine: true },
   high: { label: 'Высокое', px: 2, mirror: 1, mirrorSkip: 0, terrain: 1, shadow: 4096, idleStrips: true, lamps: 0, fps: 0 },
   medium: { label: 'Среднее', px: 1.5, mirror: 0.5, mirrorSkip: 0.03, terrain: 2, shadow: 2048, idleStrips: false, lamps: 0, fps: 60 },
   low: { label: 'Низкое', px: 1, mirror: 0, mirrorSkip: 0, terrain: 0, shadow: 1024, idleStrips: false, lamps: 2, fps: 30 },
@@ -56,6 +58,7 @@ const QUALITY = {
 const AUTO_ORDER = ['high', 'medium', 'low'];              // «Авто» только опускается по этому списку
 const AUTO_FPS = 60, AUTO_SLOW = 24, AUTO_FRAMES = 45;     // «Авто»: предел кадров; медленно — кадр дольше 24 мс (по 45 кадрам движения)
 const AUTO_KEEP = 7 * 864e5;                               // найденный «Авто» уровень помним неделю, потом пробуем заново
+if (TOUCH || !renderer.extensions.has('EXT_color_buffer_float')) delete QUALITY.max;   // телефону не хватит памяти; без дробных картинок не построить кадр
 const QUALITY_KEY = 'house.quality', AUTO_KEY = 'house.quality_auto';
 let qualityChoice = 'auto', qualityLevel = 'high', Q = QUALITY.high;   // выбор в списке; уровень, который действует; его числа
 function autoStart() {                                     // с чего начинает «Авто»: найденное раньше, иначе по видеокарте
@@ -71,11 +74,12 @@ const reflectors = [];                                     // живые зер�
 let itemsStale = true;                                     // предметы сдвинулись или сменился вариант: габариты для «Размеров» посчитать заново
 let needsRender = true, hoverDirty = true;                // hoverDirty — сдвинулись камера / мышь или поменялась сцена: проверить дверь под курсором
 function invalidate() { needsRender = true; }                                    // картинка изменилась, тени — нет (яркость, размер окна)
-function sceneChanged() { itemsStale = true; for (const R of reflectors) R.small = null; syncStripLights(); renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
+function sceneChanged() { itemsStale = true; for (const R of reflectors) R.small = null; syncStripLights(); probesStale(); renderer.shadowMap.needsUpdate = true; needsRender = true; hoverDirty = true; }   // двери, слои, варианты, свет
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0xe9ecf1);
-const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.05, 300);
+const NEAR = 0.05;                                         // ближняя граница видимого, м
+const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, NEAR, 300);
 window.apt205 = { camera, scene };                                // для отладки из консоли браузера
 
 const hemi = new THREE.HemisphereLight(0xffffff, 0xf2eee8, 1.3); scene.add(hemi);
@@ -500,13 +504,32 @@ function updateMirrorSight() {                             // live = из кам
     });
   }
 }
+const bufferSize = new THREE.Vector2();
 function mirrorPixels(w, h) {                              // размер картинки отражения: длинная сторона — 1024 точки на пиксель экрана
+  if (Q.fine) { renderer.getDrawingBufferSize(bufferSize); return [bufferSize.x, bufferSize.y]; }   // в картинке весь кадр: точка в точку с экраном
   const k = 1024 * Math.min(window.devicePixelRatio, 2) * (Q.mirror || 0.25) / Math.max(w, h);
   return [Math.max(1, Math.round(k * w)), Math.max(1, Math.round(k * h))];
 }
 function mirrorQuality(R) {                                // без отражений плоскость не рисуется вовсе (слои), под ней — блестящая панель
   if (Q.mirror) R.ref.layers.set(0); else R.ref.layers.disableAll();
   R.ref.getRenderTarget().setSize(...mirrorPixels(R.w, R.h));
+}
+// два зеркала в одной плоскости (половины одного) отражают одно и то же: второе берёт готовую картинку первого («Максимальное»: размер у всех одинаков)
+let frameNo = 0;
+const planeN = new THREE.Vector3(), planeM = new THREE.Vector3(), mirrorInv = new THREE.Matrix4();
+function shareMirror(R, cam) {
+  const u = R.ref.material.uniforms;
+  if (R.borrowed) { u.tDiffuse.value = R.ref.getRenderTarget().texture; u.textureMatrix.value = R.borrowed; R.borrowed = null; }   // снова своя картинка
+  if (!Q.fine || cam !== camera) return false;
+  planeN.setFromMatrixColumn(R.ref.matrixWorld, 2);
+  const from = reflectors.find((S) => S !== R && S.drawnAt === frameNo && planeM.setFromMatrixColumn(S.ref.matrixWorld, 2).dot(planeN) > 0.9999
+    && Math.abs(planeM.subVectors(S.ref.position, R.ref.position).dot(planeN)) < 1e-4);
+  if (!from) return false;
+  const s = from.ref.material.uniforms;
+  R.borrowed = u.textureMatrix.value;
+  u.tDiffuse.value = s.tDiffuse.value;
+  u.textureMatrix.value = s.textureMatrix.value.clone().multiply(mirrorInv.copy(from.ref.matrixWorld).invert()).multiply(R.ref.matrixWorld);
+  return true;
 }
 const ballAt = new THREE.Vector3();
 function mirrorSmall(R) {                                  // детали, которые в этом зеркале слишком мелкие (Q.mirrorSkip); список — до изменения сцены
@@ -555,11 +578,12 @@ function buildMirrors(root) {
       R.pts.push(new THREE.Vector3(fx * w, fy * h, 0.01).applyMatrix4(ref.matrixWorld));   // сетка 3 × 3 точек в 1 см перед зеркалом
     const update = ref.onBeforeRender;
     ref.onBeforeRender = (...a) => {
-      if (!R.live) return;
+      if (!R.live || shareMirror(R, a[2])) return;
       const hide = mirrorSmall(R).filter((o) => o.visible);   // дальняя мелочь: на время отражения прячем
       for (const o of hide) o.visible = false;
       update.apply(ref, a);
       for (const o of hide) o.visible = true;
+      if (a[2] === camera) R.drawnAt = frameNo;
     };
     reflectors.push(R); mirrorQuality(R);
     // варианты зеркала (переключатели): отражение видно вместе со своей деталью
@@ -586,7 +610,7 @@ RectAreaLightUniformsLib.init();
 const sunIn = new THREE.DirectionalLight(0xfff1dc, SUN_IN);
 sunIn.castShadow = true;
 function shadowQuality() {                                 // квартира ~20 м: 4096 → ~5 мм на точку тени, 2048 → 1 см (телефон — не больше)
-  const n = TOUCH ? Math.min(Q.shadow, 2048) : Q.shadow, sh = sunIn.shadow;
+  const n = Math.min(TOUCH ? Math.min(Q.shadow, 2048) : Q.shadow, renderer.capabilities.maxTextureSize), sh = sunIn.shadow;
   if (sh.mapSize.x === n) return;
   sh.mapSize.set(n, n);
   if (sh.map) { sh.map.dispose(); sh.map = null; }         // карта нужного размера создастся при следующем кадре
@@ -853,6 +877,260 @@ function updateLandscape() {
   landscapeShown = on;
   terrainQuality();
   sceneChanged();
+}
+
+// ── «Максимальное» ──────────────────────────────────────
+// 1. Кадр рисуется в картинку с глубиной; по глубине считается затенение углов и щелей, потом всё вместе выводится на экран.
+// 2. Отражения на глянце: в каждой комнате снимается круговая картинка, глянцевые материалы комнаты отражают её с поправкой на стены
+//    (как будто всё стоит на стенах комнаты — приближённо). Рассеянный свет не меняется: цвета материалов прежние.
+// 3. Каждая лампа отбрасывает тени. Карты теней считаются один раз, пока ничего не меняется, — ходьбу они не тормозят.
+const AO_RADIUS = 0.7, AO_POWER = 1.15;                     // затенение: как далеко ищем соседние поверхности, м; сила
+const LAMP_SHADOW = 1024, LAMP_SOFT = 0.022, LAMP_DARK = 0.8;   // карта теней лампы (на каждую из 6 сторон); размытие края, м на 1 м от лампы; густота (остальное — отражённый свет)
+// тень лампы: 16 проб в круге вместо 9 по углам, расстояние до поверхности — вдоль каждой пробы (иначе широкое размытие затеняет сами стены)
+{
+  const src = THREE.ShaderChunk.shadowmap_pars_fragment, from = src.indexOf('vec2 offset = vec2( - 1, 1 ) * shadowRadius * texelSize.y;'), to = src.indexOf('#else', from);
+  if (from > 0 && to > 0) THREE.ShaderChunk.shadowmap_pars_fragment = src.slice(0, from) + `
+    vec3 flatN = normalize(cross(dFdx(lightToPosition), dFdy(lightToPosition)));
+    vec3 sideU = normalize(abs(bd3D.y) < 0.9 ? cross(bd3D, vec3(0.0, 1.0, 0.0)) : cross(bd3D, vec3(1.0, 0.0, 0.0))), sideV = cross(bd3D, sideU);
+    float turn = 6.2831853 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), toPlane = dot(flatN, bd3D);
+    #if defined(STANDARD) && !defined(FLAT_SHADED)
+      vec3 faceN = vNormal;
+      #ifdef DOUBLE_SIDED
+        if (!gl_FrontFacing) faceN = -faceN;
+      #endif
+      if (dot(faceN, mat3(viewMatrix) * bd3D) > 0.0) return 1.0;   // поверхность отвёрнута от лампы: света и так нет
+    #endif
+    shadow = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float a = float(i) * 2.3999632 + turn, rr = sqrt((15.5 - float(i)) / 16.0) * shadowRadius;
+      vec3 d3 = normalize(bd3D + (sideU * cos(a) + sideV * sin(a)) * rr);
+      float k = dot(flatN, d3), len = lightToPositionLength * (abs(k) > 1e-4 ? clamp(toPlane / k, 0.8, 1.25) : 1.0);
+      shadow += texture2DCompare(shadowMap, cubeToUV(d3, texelSize.y), (len - shadowCameraNear) / (shadowCameraFar - shadowCameraNear) + shadowBias);
+      if (i == 3) {                                        // первые 4 пробы — по краю круга; все одинаковы — это не край тени, дальше не считаем
+        if (shadow < 0.5) break;
+        if (shadow > 3.5) { shadow = 16.0; break; }
+      }
+    }
+    shadow /= 16.0;
+  ` + src.slice(to);
+}
+const GLOSS_ROUGH = 0.45, GLOSS_METAL = 0.3;               // глянец: шероховатость не больше или металла не меньше
+const PROBE = 256, PROBE_Y = 1.5, PROBE_WAIT = 250;        // круговая картинка: точек на сторону, высота съёмки, м; пауза после изменений, мс
+let fine = null;                                           // {rt, ao: [две картинки затенения]} — создаётся при первом включении
+const fineQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); fineQuad.frustumCulled = false;
+const fineMat = (uniforms, fragmentShader) => new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, blending: THREE.NoBlending, uniforms,
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader });
+const projInv = { value: new THREE.Matrix4() }, projK = { value: new THREE.Vector4() };   // projK: near, far и масштаб экрана на 1 м в 1 м от глаз
+const VIEW_GLSL = `varying vec2 vUv; uniform mat4 projInv; uniform vec4 projK;
+  float viewZ(float d) { return projK.x * projK.y / ((projK.y - projK.x) * d - projK.y); }      // глубина → расстояние вдоль взгляда (< 0)
+  vec3 ray(vec2 uv) { vec4 p = projInv * vec4(uv * 2.0 - 1.0, 1.0, 1.0); return p.xyz / -p.z; }
+  vec3 viewPos(vec2 uv, float z) { return ray(uv) * -z; }`;
+// затенение: в каждой точке смотрим по 3 направлениям в обе стороны, как высоко соседние поверхности закрывают полусферу (GTAO);
+// на выходе: доля света, расстояние, наклон поверхности — по ним размытие не смешивает разные предметы
+const aoMat = fineMat({ tDepth: { value: null }, projInv, projK }, `precision highp float; uniform highp sampler2D tDepth; ${VIEW_GLSL}
+  const int SLICES = 3, STEPS = 6;
+  vec3 at(ivec2 q, vec2 size) { return viewPos((vec2(q) + 0.5) / size, viewZ(texelFetch(tDepth, q, 0).x)); }
+  void main() {
+    vec2 size = vec2(textureSize(tDepth, 0)); ivec2 q = ivec2(vUv * size);
+    float d = texelFetch(tDepth, q, 0).x;
+    for (int i = 1; i < 4; i++) {                          // попали в щель уже точки — берём соседнюю, что ближе к глазу: иначе швы в крапинку
+      ivec2 c = q + ivec2(i & 1, i >> 1); float e = texelFetch(tDepth, c, 0).x;
+      if (viewZ(e) > viewZ(d) * 0.997 + 0.002) { d = e; q = c; }
+    }
+    if (d >= 1.0) { gl_FragColor = vec4(1.0, -1000.0, 0.0, 0.0); return; }
+    vec3 P = at(q, size), V = normalize(-P);
+    vec3 l = P - at(q - ivec2(1, 0), size), r = at(q + ivec2(1, 0), size) - P, b = P - at(q - ivec2(0, 1), size), t = at(q + ivec2(0, 1), size) - P;
+    vec3 N = normalize(cross(abs(l.z) < abs(r.z) ? l : r, abs(b.z) < abs(t.z) ? b : t));
+    if (dot(N, V) < 0.0) N = -N;
+    P *= 0.9995;                                                                         // чуть к глазу: поверхность не затеняет сама себя
+    vec2 reach = vec2(projK.z, projK.w) * ${AO_RADIUS.toFixed(2)} / -P.z * 0.5;
+    ivec2 cell = ivec2(gl_FragCoord.xy) % 4; int k = (cell.x + cell.y * 4) * 7 % 16;     // узор 4 × 4: размытие его полностью убирает
+    float turn = float(k) / 16.0, shift = fract(float(k) * 0.618);
+    float seen = 0.0;
+    for (int i = 0; i < SLICES; i++) {
+      float phi = (float(i) + turn) * 3.14159265 / float(SLICES); vec3 dir = vec3(cos(phi), sin(phi), 0.0);
+      vec3 ortho = dir - dot(dir, V) * V, axis = normalize(cross(ortho, V)), Np = N - axis * dot(N, axis);
+      float len = length(Np), cosN = clamp(dot(Np, V) / max(len, 1e-5), 0.0, 1.0), n = sign(dot(ortho, Np)) * acos(cosN);
+      vec2 low = vec2(cos(n + 1.5707963), cos(n - 1.5707963)), hor = low;
+      for (int j = 0; j < STEPS; j++) {
+        float s = (float(j) + shift + 0.15) / float(STEPS); s *= s;
+        for (int side = 0; side < 2; side++) {
+          vec2 uv = vUv + (dir.xy * reach * s + dir.xy * 2.5 / size) * (side == 0 ? 1.0 : -1.0);   // не ближе 2,5 точек
+          if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) continue;
+          vec3 D = at(ivec2(uv * size), size) - P; float dist = length(D);
+          float w = clamp((${AO_RADIUS.toFixed(2)} - dist) / ${(AO_RADIUS * 0.7).toFixed(3)}, 0.0, 1.0);
+          hor[side] = max(hor[side], mix(low[side], dot(D / max(dist, 1e-5), V) - 0.04, w));   // 0,04 — запас на неточность глубины: ровная стена чистая
+        }
+      }
+      float h0 = -acos(clamp(hor.y, -1.0, 1.0)), h1 = acos(clamp(hor.x, -1.0, 1.0));
+      seen += len * (cosN + 2.0 * h0 * sin(n) - cos(2.0 * h0 - n) + cosN + 2.0 * h1 * sin(n) - cos(2.0 * h1 - n)) / 4.0;
+    }
+    gl_FragColor = vec4(pow(clamp(seen / float(SLICES), 0.0, 1.0), ${AO_POWER.toFixed(2)}), P.z, N.xy);
+  }`);
+const blurMat = fineMat({ tAO: { value: null }, dir: { value: new THREE.Vector2() }, projInv, projK }, `precision highp float; uniform highp sampler2D tAO; uniform vec2 dir; ${VIEW_GLSL}
+  void main() {
+    vec2 size = vec2(textureSize(tAO, 0)); vec4 c = texture2D(tAO, vUv);
+    if (c.y < -900.0) { gl_FragColor = c; return; }
+    vec3 P = viewPos(vUv, c.y), N = vec3(c.zw, sqrt(max(0.0, 1.0 - dot(c.zw, c.zw))));
+    float sum = c.x, all = 1.0, tol = 0.01 - 0.004 * c.y;
+    for (int i = -4; i <= 4; i++) {
+      if (i == 0) continue;
+      vec2 uv = vUv + dir * float(i) / size; vec4 s = texture2D(tAO, uv);
+      float w = exp(-float(i * i) / 9.0) * max(0.0, 1.0 - abs(dot(viewPos(uv, s.y) - P, N)) / tol);   // только та же плоскость
+      sum += s.x * w; all += w;
+    }
+    gl_FragColor = vec4(sum / all, c.yzw);
+  }`);
+const outMat = fineMat({ tColor: { value: null }, tDepth: { value: null }, tAO: { value: null }, flatBg: { value: false }, projInv, projK },
+  `precision highp float; uniform sampler2D tColor; uniform highp sampler2D tAO, tDepth; uniform bool flatBg; ${VIEW_GLSL}
+  void main() {
+    vec4 color = texture2D(tColor, vUv); float d = texture2D(tDepth, vUv).x, ao = 1.0;
+    if (d < 1.0) {                                         // затенение посчитано реже точек экрана: берём соседей с той же плоскости
+      vec3 P = viewPos(vUv, viewZ(d)); vec2 size = vec2(textureSize(tAO, 0)), g = vUv * size - 0.5, f = fract(g);
+      float sum = 0.0, all = 0.0, tol = 0.01 - 0.004 * P.z;
+      for (int j = 0; j <= 1; j++) for (int i = 0; i <= 1; i++) {
+        vec2 o = vec2(i, j), uv = (floor(g) + o + 0.5) / size; vec4 s = texture2D(tAO, uv);
+        vec3 N = vec3(s.zw, sqrt(max(0.0, 1.0 - dot(s.zw, s.zw))));
+        vec2 k = 1.0 - abs(o - f);
+        float w = k.x * k.y * (max(0.0, 1.0 - abs(dot(viewPos(uv, s.y) - P, N)) / tol) + 1e-4);
+        sum += s.x * w; all += w;
+      }
+      ao = sum / all;
+    }
+    gl_FragColor = vec4(color.rgb * ao, 1.0);
+    if (!(flatBg && d >= 1.0)) {
+      #include <tonemapping_fragment>
+    }
+    #include <colorspace_fragment>
+    gl_FragColor.rgb += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 255.0;   // без полос на плавных тенях
+  }`);
+function fineSize() {
+  if (!fine) return;
+  renderer.getDrawingBufferSize(bufferSize);
+  fine.rt.setSize(bufferSize.x, bufferSize.y);
+  for (const t of fine.ao) t.setSize(window.innerWidth, window.innerHeight);   // тени мягкие: точки на пиксель экрана хватает
+}
+function fineQuality() {                                   // включить / выключить вместе с уровнем
+  scene.traverse((o) => { const m = o.isMesh && o.material; if (m && m.transparent && m.opacity > 0.6) m.depthWrite = !!Q.fine; });   // матовое стекло: затеняется само, а не то, что за ним
+  for (const L of [...indoor.children, ...stripLights.map(([, l]) => l)]) if (L.isPointLight) {
+    L.castShadow = !!Q.fine;
+    if (!Q.fine) { if (L.shadow.map) { L.shadow.map.dispose(); L.shadow.map = null; } continue; }
+    L.shadow.mapSize.set(LAMP_SHADOW, LAMP_SHADOW); L.shadow.radius = LAMP_SOFT; L.shadow.intensity = LAMP_DARK; L.shadow.bias = -0.002; L.shadow.normalBias = 0.02;
+    L.shadow.camera.near = 0.05; L.shadow.camera.far = L.distance; L.shadow.camera.updateProjectionMatrix();
+  }
+  if (!Q.fine && camera.near !== NEAR) { camera.near = NEAR; camera.updateProjectionMatrix(); }
+  if (!Q.fine) { glossOff(); if (fine) { for (const t of [fine.rt, ...fine.ao]) t.dispose(); fine = null; } return; }
+  if (fine) return;
+  const small = () => new THREE.WebGLRenderTarget(4, 4, { type: THREE.FloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false });
+  fine = { ao: [small(), small()],
+    rt: new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: 4, depthTexture: new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) }) };
+  fineSize();
+}
+function finePass(mat, target) { fineQuad.material = mat; renderer.setRenderTarget(target); renderer.render(fineQuad, camera); }
+function renderFine() {
+  const { rt, ao } = fine, e = camera.projectionMatrix.elements;
+  const near = mode === 'walk' ? NEAR : THREE.MathUtils.clamp(camera.position.distanceTo(orbit.target) * 0.05, NEAR, 1);   // издалека глубина точнее с дальней границей
+  if (Math.abs(near - camera.near) > near * 0.1) { camera.near = near; camera.updateProjectionMatrix(); }
+  renderer.setRenderTarget(rt); drawView(camera);
+  projInv.value.copy(camera.projectionMatrixInverse); projK.value.set(camera.near, camera.far, e[0], e[5]);
+  aoMat.uniforms.tDepth.value = rt.depthTexture; finePass(aoMat, ao[0]);
+  blurMat.uniforms.tAO.value = ao[0].texture; blurMat.uniforms.dir.value.set(1, 0); finePass(blurMat, ao[1]);
+  blurMat.uniforms.tAO.value = ao[1].texture; blurMat.uniforms.dir.value.set(0, 1); finePass(blurMat, ao[0]);
+  const u = outMat.uniforms;
+  u.tColor.value = rt.texture; u.tDepth.value = rt.depthTexture; u.tAO.value = ao[0].texture; u.flatBg.value = !landscapeShown;
+  finePass(outMat, null);
+}
+
+// круговые картинки комнат
+const probes = new Map();                                  // комната → {r, at, box, env: PMREM, stale}
+const glossMade = new Map(), glossOwn = new Map();         // «материал|комната» → материал с отражением; деталь → её обычный материал
+let probeCube = null, probeGen = null, probeJob = null, probeFrom = 0;
+const probeCam = new THREE.PerspectiveCamera(-90, 1, 0.05, 300);   // −90 — как у CubeCamera: картинка граней перевёрнута
+const PROBE_FACES = [[1, 0, 0, 0, 1, 0], [-1, 0, 0, 0, 1, 0], [0, 1, 0, 0, 0, -1], [0, -1, 0, 0, 0, 1], [0, 0, 1, 0, 1, 0], [0, 0, -1, 0, 1, 0]];   // куда смотрит, где верх
+function probesStale() { probeFrom = performance.now() + PROBE_WAIT; probeJob = null; for (const P of probes.values()) P.stale = true; }
+function roomAt(p) {                                       // комната точки: самая маленькая, в чей прямоугольник она попала, иначе ближайшая
+  let best = null, bd = Infinity;
+  for (const r of rooms) {
+    const dx = Math.max(r.box.min.x - p.x, 0, p.x - r.box.max.x), dz = Math.max(r.box.min.z - p.z, 0, p.z - r.box.max.z);
+    const d = Math.hypot(dx, dz) * 1000 + (r.box.max.x - r.box.min.x) * (r.box.max.z - r.box.min.z) * 0.01;
+    if (d < bd) { bd = d; best = r; }
+  }
+  return best;
+}
+function ceilingHeight(r) {                                // до потолка этой комнаты (нет потолка — 2,85 м)
+  const m = (groups.get('Потолок') || []).find((o) => dataOf(o).id === r.id);
+  return m ? new THREE.Box3().setFromObject(m).min.y - r.box.min.y : 2.85;
+}
+function probeOf(r) {
+  if (!probes.has(r)) {
+    const c = r.box.getCenter(new THREE.Vector3()); c.y = r.box.min.y + PROBE_Y;
+    const box = r.box.clone(); box.max.y = box.min.y + ceilingHeight(r);
+    probes.set(r, { r, at: c, box: box.expandByScalar(0.02), env: null, stale: true });
+  }
+  return probes.get(r);
+}
+function glossMaterial(m, P) {
+  const key = m.uuid + '|' + P.r.id;
+  if (glossMade.has(key)) return glossMade.get(key);
+  const g = m.clone(); g.envMap = P.env.texture; g.envMapIntensity = 1;
+  const glass = g.transparent;                             // стекло: прозрачность гасит цвет, но не блик
+  if (glass) g.premultipliedAlpha = true;
+  g.onBeforeCompile = (s) => {
+    s.uniforms.probeMin = { value: P.box.min }; s.uniforms.probeMax = { value: P.box.max }; s.uniforms.probeAt = { value: P.at };
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment
+        .replace('vec3 getIBLIrradiance(', 'uniform vec3 probeMin, probeMax, probeAt;\n vec3 getIBLIrradiance(')
+        .replace('textureCubeUV( envMap, envMapRotation * reflectVec, roughness )', 'textureCubeUV( envMap, probeDir( reflectVec ), roughness )')
+        .replace('vec3 getIBLRadiance(', `vec3 probeDir(vec3 d) {                       // луч → точка на стене комнаты → направление от места съёмки
+          vec3 p = clamp(cameraPosition + (vec4(-vViewPosition, 0.0) * viewMatrix).xyz, probeMin + 0.001, probeMax - 0.001);
+          vec3 t = max((probeMin - p) / d, (probeMax - p) / d);
+          return normalize(p + d * min(t.x, min(t.y, t.z)) - probeAt);
+        }
+        vec3 getIBLRadiance(`))
+      .replace('#include <lights_fragment_maps>', `#if defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
+        radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness);   // только отражение, без рассеянного света
+        #endif`);
+    if (glass) s.fragmentShader = s.fragmentShader.replace('#include <premultiplied_alpha_fragment>', 'gl_FragColor.rgb = totalDiffuse * gl_FragColor.a + totalSpecular;');
+  };
+  g.customProgramCacheKey = () => 'gloss' + glass;
+  glossMade.set(key, g);
+  return g;
+}
+const isGloss = (m) => m && m.isMeshStandardMaterial && !m.envMap && (m.roughness <= GLOSS_ROUGH && !m.roughnessMap || m.metalness >= GLOSS_METAL && !m.metalnessMap);
+function glossOn(P) {                                      // глянец этой комнаты отражает её картинку
+  const c = new THREE.Vector3();
+  scene.traverse((o) => {
+    if (!o.isMesh || !isGloss(o.material)) return;
+    if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+    if (roomAt(o.geometry.boundingBox.getCenter(c).applyMatrix4(o.matrixWorld)) !== P.r) return;
+    glossOwn.set(o, o.material); o.material = glossMaterial(o.material, P);
+  });
+}
+function glossOff() {
+  const made = new Set(glossMade.values());
+  for (const [o, m] of glossOwn) if (made.has(o.material)) o.material = m;
+  for (const g of made) g.dispose();
+  for (const P of probes.values()) P.env?.dispose();
+  glossOwn.clear(); glossMade.clear(); probes.clear(); probeJob = null;
+  probeCube?.dispose(); probeGen?.dispose(); probeCube = probeGen = null;
+}
+function probeStep() {                                     // за кадр — одна сторона одной комнаты; сначала ближайшая комната
+  if (!rooms.length || performance.now() < probeFrom) return;
+  if (!probeJob) {
+    const wait = rooms.map(probeOf).filter((P) => P.stale);
+    if (!wait.length) return;
+    probeJob = { P: wait.sort((a, b) => a.at.distanceToSquared(camera.position) - b.at.distanceToSquared(camera.position))[0], face: 0 };
+  }
+  if (!probeCube) { probeCube = new THREE.WebGLCubeRenderTarget(PROBE, { type: THREE.HalfFloatType }); probeGen = new THREE.PMREMGenerator(renderer); }
+  const { P, face } = probeJob, [x, y, z, ux, uy, uz] = PROBE_FACES[face];
+  probeCam.position.copy(P.at); probeCam.up.set(ux, uy, uz); probeCam.lookAt(P.at.x + x, P.at.y + y, P.at.z + z); probeCam.updateMatrixWorld();
+  const live = reflectors.filter((R) => R.ref.visible);    // зеркала в картинке — просто блестящие
+  for (const R of live) R.ref.visible = false;
+  renderer.setRenderTarget(probeCube, face); drawView(probeCam); renderer.setRenderTarget(null);
+  for (const R of live) R.ref.visible = true;
+  if (++probeJob.face < 6) return;
+  P.env = probeGen.fromCubemap(probeCube.texture, P.env); P.stale = false; probeJob = null;
+  glossOn(P); invalidate();
 }
 
 // общий рассеянный фон: при обзоре/сверху ламп нет — фон сильнее, чтобы белые стены были белыми
@@ -1130,7 +1408,7 @@ function applyQuality(level) {
   qualityLevel = level; Q = QUALITY[level];
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, Q.px));
   for (const R of reflectors) mirrorQuality(R);
-  shadowQuality(); terrainQuality();
+  shadowQuality(); terrainQuality(); fineQuality();
   for (const L of [...indoor.children, ...skyLights]) L.visible = true;   // ближайшие (Q.lamps) выберет nearLights
   qualityNote.textContent = qualityChoice === 'auto' ? `Сейчас: ${Q.label.toLowerCase()}. Снизится само, если тормозит` : '';
   sceneChanged();
@@ -1163,6 +1441,10 @@ function watchPace(gap, drew) {                            // gap — мс с п
   applyQuality(next);
 }
 try { const v = localStorage.getItem(QUALITY_KEY); if (v === 'auto' || QUALITY[v]) qualityChoice = v; } catch (e) {}
+renderer.domElement.addEventListener('webglcontextlost', () => {   // видеокарта не справилась с «Максимальным»: при следующем открытии — «Авто»
+  if (Q.fine) try { localStorage.setItem(QUALITY_KEY, 'auto'); } catch (e) {}
+});
+if (!QUALITY.max) qualityEl.querySelector('[value=max]').remove();
 qualityEl.value = qualityChoice;
 qualityEl.addEventListener('change', () => {
   try { localStorage.setItem(QUALITY_KEY, qualityEl.value); localStorage.removeItem(AUTO_KEY); } catch (e) {}   // «Авто» выбрали заново — пробуем с начала
@@ -1689,11 +1971,23 @@ if (sizesEl) {
   setSizes(sizesEl.checked);
 }
 
+// квартира глазами камеры cam — на экран или в текущую картинку
+function drawView(cam) {
+  if (!landscapeShown) { renderer.render(scene, cam); return; }
+  farCam.copy(cam); farCam.near = 1; farCam.far = 70000; farCam.updateProjectionMatrix();   // сначала улица своей камерой (до 70 км), потом квартира поверх
+  const bg = scene.background; scene.background = null;    // фон-цвет квартиры стёр бы улицу
+  renderer.autoClear = false; renderer.clear();
+  renderer.render(outdoor, farCam);
+  renderer.clearDepth();
+  renderer.render(scene, cam);
+  renderer.autoClear = true; scene.background = bg;
+}
+
 // ── цикл ───────────────────────────────────────────────
 const clock = new THREE.Clock();
 const lastView = new THREE.Matrix4(), lastProj = new THREE.Matrix4();
 let tickAt = 0, frameAt = 0, drew = false;                 // прошлый кадр экрана, прошлый обработанный, рисовали ли в нём
-renderer.setAnimationLoop((now) => {
+function tick(now) {
   const cap = qualityChoice === 'auto' ? Math.min(Q.fps || AUTO_FPS, AUTO_FPS) : Q.fps;
   if (cap && now - frameAt < 1000 / cap - 3) { if (!drew) watchPace(now - tickAt, false); tickAt = now; return; }   // рано: кадр пропускаем
   watchPace(drew ? now - frameAt : now - tickAt, drew);
@@ -1707,20 +2001,16 @@ renderer.setAnimationLoop((now) => {
   saveViewSoon();
   updateHover();
   updateSizes(moved || needsRender);
+  if (Q.fine) probeStep();
   if (!moved && !needsRender) return;                      // ничего не изменилось — прошлый кадр остаётся на экране
   needsRender = false; drew = true;
   nearLights();
   updateMirrorSight();
-  if (landscapeShown) {                                    // сначала улица своей камерой (до 70 км), потом квартира поверх
-    farCam.copy(camera); farCam.near = 1; farCam.far = 70000; farCam.updateProjectionMatrix();
-    const bg = scene.background; scene.background = null;  // фон-цвет квартиры стёр бы улицу
-    renderer.autoClear = false; renderer.clear();
-    renderer.render(outdoor, farCam);
-    renderer.clearDepth();
-    renderer.render(scene, camera);
-    renderer.autoClear = true; scene.background = bg;
-  } else renderer.render(scene, camera);
-});
+  frameNo++;
+  if (Q.fine) renderFine(); else drawView(camera);
+}
+renderer.setAnimationLoop(tick);
+Object.assign(window.apt205, { tick, fineParts: () => ({ fine, aoMat, blurMat, outMat, indoor }) });                                // для отладки: один кадр без ожидания экрана
 // ── режим и вид запоминаются в браузере: при следующем открытии — там же, где ушли ──
 // apt205.view = {mode, p: [x,y,z], q: [x,y,z,w] (Ходить) | t: [x,y,z] (цель обзора)}; в «Ходить» y — уровень глаз стоя (без приседания)
 const VIEW_KEY = KEY + '.view';
@@ -1753,6 +2043,7 @@ function frame() {
   if (mode !== 'walk' && W > 640) camera.setViewOffset(W, H, -135, 0, W, H); else camera.clearViewOffset();
   camera.updateProjectionMatrix();
   renderer.setSize(W, H);
+  if (Q.fine) { for (const R of reflectors) mirrorQuality(R); fineSize(); }
   invalidate();
 }
 addEventListener('resize', frame);
