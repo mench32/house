@@ -20,6 +20,17 @@
   .ikea-lock .ikea-msg { flex-basis: 100%; }
   .ikea-lock .ikea-msg:empty { display: none; }
   #quality { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid #d0d7de; border-radius: 8px; background: #fff; color: inherit; }
+  #photo-on { width: 100%; margin-top: 6px; border: 1px solid #d0d7de; background: #fff; border-radius: 8px; padding: 6px 8px; cursor: pointer; font: inherit; color: inherit; }
+  #photo { display: none; position: absolute; inset: 0; }                                     /* «Фото»: закрывает кадр от мыши, внизу — полоса */
+  body.photo #photo { display: block; }
+  body.photo #ui, body.photo #hint, body.photo #cross, body.photo #sizes-layer, body.photo #sizes-pin, body.photo #toggle { display: none !important; }
+  .photo-bar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; overflow: hidden;
+         max-width: calc(100% - 32px); box-sizing: border-box; background: var(--panel); border-radius: 12px; box-shadow: 0 4px 18px rgba(0,0,0,.18); padding: 10px 14px; }
+  .photo-bar button { border: 1px solid #d0d7de; background: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; font: inherit; color: inherit; white-space: nowrap; }
+  .photo-bar button:disabled { opacity: .5; cursor: default; }
+  #photo-off { background: var(--accent); border-color: var(--accent); color: #fff; }
+  #photo-state { min-width: 255px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #photo-line { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--accent); }
   .opt-note { color: var(--muted); font-size: 12px; }
   .rooms { display: flex; flex-direction: column; gap: 4px; }
   .rooms button { text-align: left; display: flex; justify-content: space-between; }

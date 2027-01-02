@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Квартира 205 — 3D</title>
-<link rel="stylesheet" href="viewer.css?v=20270102061911">
+<link rel="stylesheet" href="viewer.css?v=20270102061920">
 <script type="importmap">
 { "imports": {
     "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
-    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/",
+    "three-mesh-bvh": "https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.7.8/build/index.module.js"
 } }
 </script>
 </head>
@@ -37,6 +38,7 @@
     <option value="max">Максимальное</option>
   </select></label>
   <div class="opt-note" id="quality-note"></div>
+  <button id="photo-on" title="Этот же кадр, но с настоящим светом: отскоки от стен, мягкие тени, точные отражения. Считается от секунд до пары минут, видеокарта занята полностью. Ходить в это время нельзя. Клавиша F">Фото этого кадра</button>
   <h2>Размеры</h2>
   <label title="Наведи на стену, дверь, окно, мебель или технику. «≈» — с плана или условно, ещё не измерено"><input type="checkbox" id="sizes"> Показывать, на что смотрю</label>
   <div class="opt-note" id="sizes-note">«Ходить» — прицелом, «Обзор» и «Сверху» — мышью. R — закрепить и снять</div>
@@ -57,6 +59,15 @@
 <div id="joy"><div class="knob"></div></div>
 <div id="credit" style="display:none">Рельеф: SRTM / AWS Terrain Tiles (Mapzen)</div>
 <div id="hint">Загрузка модели…</div>
-<script type="module" src="viewer.js?v=20270102061911"></script>
+<div id="photo">
+  <div class="photo-bar">
+    <span id="photo-state"></span>
+    <label>Яркость <input type="range" id="photo-exposure" min="0.4" max="2.5" step="0.05" value="1"></label>
+    <button id="photo-save">Сохранить картинку</button>
+    <button id="photo-off">Вернуться</button>
+    <div id="photo-line"></div>
+  </div>
+</div>
+<script type="module" src="viewer.js?v=20270102061920"></script>
 </body>
 </html>
