@@ -1935,8 +1935,8 @@ function togglePin() {
   if (!sizes.on || !(sizes.pinned || sizes.target)) return;
   sizes.pinned = !sizes.pinned; sizes.pick = sizes.dirty = true; paintPin();
 }
-// прицел: мышь захвачена — всегда; с «Размерами» — и без захвата в «Ходить», на телефоне — в любом режиме
-function paintCross() { cross.style.display = walk.isLocked || sizes.on && (TOUCH || mode === 'walk') ? 'block' : 'none'; }
+// прицел виден всегда, от «Размеров» не зависит; нет его только на компьютере в «Обзоре» и «Сверху» — там указывает мышь
+function paintCross() { cross.style.display = TOUCH || mode === 'walk' ? 'block' : 'none'; }
 function updateSizes(changed) {                            // из цикла: прицел проверяется ~8 раз в секунду, рисуется вместе с кадром
   const aim = TOUCH || mode === 'walk' ? CENTER : mouseNdc;
   if (changed) sizes.pick = sizes.dirty = true;
